@@ -36,7 +36,6 @@ export const AppShell: React.FC<AppShellProps> = ({
   children,
 }) => {
   const {
-    state,
     currentPlayer,
     isAdminUnlocked,
     logout,
@@ -81,8 +80,8 @@ export const AppShell: React.FC<AppShellProps> = ({
 
   return (
     <div className="min-h-dvh flex flex-col">
-      {/* Header superior minimalista */}
-      <header className="sticky top-0 z-30 bg-[#0E1014]/88 backdrop-blur-md border-b border-[#262B36]/80">
+      {/* Header superior minimalista con padding seguro para notch / status bar iOS */}
+      <header className="sticky top-0 z-30 pt-safe bg-[#0E1014]/92 backdrop-blur-md border-b border-[#262B36]/80">
         <div className="max-w-xl mx-auto px-4 h-14 flex items-center justify-between gap-2 relative">
           <button
             type="button"
@@ -95,7 +94,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 LA ODISEA
               </span>
               <span className="text-[10px] uppercase tracking-[0.18em] text-[#C9A45C] block mt-0.5">
-                Temporada {state?.season.year ?? 2026}
+                Temporada 2027
               </span>
             </div>
           </button>
@@ -179,7 +178,7 @@ export const AppShell: React.FC<AppShellProps> = ({
 
           {/* Panel desplegable de Notificaciones */}
           {notifOpen && (
-            <div className="absolute right-4 top-14 w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-[#171A21] border border-[#262B36] shadow-2xl p-3.5 space-y-3 z-50 animate-fade-up">
+            <div className="absolute right-4 top-full mt-1.5 w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-[#171A21] border border-[#262B36] shadow-2xl p-3.5 space-y-3 z-50 animate-fade-up">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-epic text-xs font-bold uppercase tracking-[0.14em] text-[#D4AF37]">
                   Notificaciones en vivo

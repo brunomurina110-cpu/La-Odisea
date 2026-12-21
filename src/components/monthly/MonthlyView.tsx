@@ -17,11 +17,16 @@ interface MonthlyViewProps {
 export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoToAdmin }) => {
   const {
     state,
+    currentPlayer,
     seasonProgress,
     isAdminUnlocked,
     awardMonthlyBonus,
     revokeMonthlyBonus,
   } = useOdisea();
+
+  const canAccessAdmin = Boolean(
+    currentPlayer?.is_admin || currentPlayer?.nickname.toLowerCase() === 'bruno'
+  );
 
   const [selectedMonth, setSelectedMonth] = useState<number>(
     seasonProgress?.currentMonth ?? 10
@@ -181,42 +186,44 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
           )}
         </div>
 
-        {/* Acción Admin: Cerrar mes y otorgar Bonus +10 */}
-        <div className="mt-3.5 pt-3 border-t border-[#262B36]/80 flex flex-wrap items-center justify-between gap-2">
-          {isAdminUnlocked ? (
-            <>
-              <button
-                type="button"
-                onClick={openCloseMonthFlow}
-                className="px-3.5 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#E2BE4C] text-[#0E1014] text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
-              >
-                <Award className="w-4 h-4" />
-                {existingBonus
-                  ? 'Cambiar ganador del Bonus +10'
-                  : `Cerrar ${monthMeta.name} y otorgar Bonus +10`}
-              </button>
-              {existingBonus && (
+        {/* Acción Admin: Cerrar mes y otorgar Bonus +10 (solo visible para Bruno) */}
+        {canAccessAdmin && (
+          <div className="mt-3.5 pt-3 border-t border-[#262B36]/80 flex flex-wrap items-center justify-between gap-2">
+            {isAdminUnlocked ? (
+              <>
                 <button
                   type="button"
-                  onClick={() => void revokeMonthlyBonus(selectedMonth)}
-                  className="px-3 py-2 rounded-xl bg-[#0E1014] border border-[#262B36] hover:border-[#C2413B]/60 text-xs font-medium text-[#9CA3AF] hover:text-[#FCA5A5] inline-flex items-center gap-1.5"
+                  onClick={openCloseMonthFlow}
+                  className="px-3.5 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#E2BE4C] text-[#0E1014] text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
                 >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  Reabrir mes
+                  <Award className="w-4 h-4" />
+                  {existingBonus
+                    ? 'Cambiar ganador del Bonus +10'
+                    : `Cerrar ${monthMeta.name} y otorgar Bonus +10`}
                 </button>
-              )}
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={onGoToAdmin}
-              className="text-[11px] font-medium text-[#9CA3AF] hover:text-[#C9A45C] inline-flex items-center gap-1.5 transition-colors"
-            >
-              <Lock className="w-3.5 h-3.5 text-[#C9A45C]" />
-              Desbloqueá Modo Admin en Reglas para cerrar mes y otorgar Bonus +10
-            </button>
-          )}
-        </div>
+                {existingBonus && (
+                  <button
+                    type="button"
+                    onClick={() => void revokeMonthlyBonus(selectedMonth)}
+                    className="px-3 py-2 rounded-xl bg-[#0E1014] border border-[#262B36] hover:border-[#C2413B]/60 text-xs font-medium text-[#9CA3AF] hover:text-[#FCA5A5] inline-flex items-center gap-1.5"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Reabrir mes
+                  </button>
+                )}
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={onGoToAdmin}
+                className="text-[11px] font-medium text-[#9CA3AF] hover:text-[#C9A45C] inline-flex items-center gap-1.5 transition-colors"
+              >
+                <Lock className="w-3.5 h-3.5 text-[#C9A45C]" />
+                Desbloqueá Modo Admin en Reglas para cerrar mes y otorgar Bonus +10
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Selector inline para elegir ganador (incluye soporte para empate mensual) */}
         {closingModalOpen && isAdminUnlocked && (

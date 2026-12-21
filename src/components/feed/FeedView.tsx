@@ -332,7 +332,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
             type="button"
             onClick={() => setLightboxPost(null)}
             aria-label="Cerrar imagen"
-            className="absolute top-4 right-4 p-2 rounded-full bg-[#171A21] border border-[#262B36] text-[#F4F4F2]"
+            style={{ top: 'max(1rem, env(safe-area-inset-top, 0px))' }}
+            className="absolute right-4 p-2 rounded-full bg-[#171A21] border border-[#262B36] text-[#F4F4F2]"
           >
             <X className="w-5 h-5" />
           </button>

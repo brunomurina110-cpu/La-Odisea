@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowLeft, Delete, Eye, Lock, ShieldCheck } from 'lucide-react';
 import { useOdisea } from '../../context/OdiseaContext';
-import { DEFAULT_PLAYER_PIN } from '../../data/seed';
 import type { Player } from '../../types/odisea';
 import { OdiseaEmblem } from '../icons/OdiseaIcons';
 
@@ -36,9 +35,9 @@ export const ProfileGate: React.FC = () => {
   };
 
   return (
-    <div className="min-h-dvh flex flex-col justify-between px-4 py-8 max-w-md mx-auto animate-fade-up">
+    <div className="min-h-dvh pt-safe pb-safe flex flex-col justify-between px-4 py-8 max-w-md mx-auto animate-fade-up">
       {/* Cabecera de marca */}
-      <div className="text-center pt-2">
+      <div className="text-center pt-4">
         <div className="inline-flex items-center justify-center mb-3">
           <OdiseaEmblem className="w-14 h-14 drop-shadow-[0_0_24px_rgba(201,164,92,0.25)]" />
         </div>
@@ -46,9 +45,7 @@ export const ProfileGate: React.FC = () => {
           LA ODISEA
         </h1>
         <p className="text-xs uppercase tracking-[0.22em] text-[#C9A45C] mt-1">
-          {state.season.year === 2026
-            ? 'Pretemporada 2026 · Prueba Dic'
-            : `Temporada ${state.season.year} · Ene — Nov`}
+          Temporada 2027
         </p>
         <div className="greek-divider mt-5 mb-6" />
       </div>
@@ -60,9 +57,6 @@ export const ProfileGate: React.FC = () => {
             <h2 className="text-sm font-semibold text-[#F4F4F2]">
               Elegí tu perfil para entrar
             </h2>
-            <p className="text-xs text-[#9CA3AF] mt-1">
-              Acceso rápido con PIN de 4 dígitos · sin registro ni contraseñas largas
-            </p>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
@@ -212,14 +206,6 @@ export const ProfileGate: React.FC = () => {
           </div>
         </div>
       )}
-
-      {/* Pie informativo de PINs demo */}
-      <div className="pt-6 text-center">
-        <p className="text-[11px] text-[#9CA3AF]/80">
-          PIN demo para jugadores:{' '}
-          <span className="text-[#C9A45C] font-semibold tabular-nums">{DEFAULT_PLAYER_PIN}</span>
-        </p>
-      </div>
     </div>
   );
 };

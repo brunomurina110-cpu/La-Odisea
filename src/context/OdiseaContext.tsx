@@ -312,13 +312,16 @@ export const OdiseaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   const unlockAdmin = useCallback(
     (pin: string): boolean => {
-      if (!state) return false;
+      if (!state || !currentPlayer) return false;
+      const isBruno =
+        currentPlayer.is_admin || currentPlayer.nickname.toLowerCase() === 'bruno';
+      if (!isBruno) return false;
       if (!verifyPin(pin, state.season.admin_pin_hash)) return false;
       setIsAdminUnlocked(true);
       showToast('Panel de Administrador desbloqueado', 'gold');
       return true;
     },
-    [state, showToast]
+    [state, currentPlayer, showToast]
   );
 
   const lockAdmin = useCallback(() => {

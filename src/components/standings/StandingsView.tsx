@@ -197,12 +197,13 @@ const IndividualCard: React.FC<{
   row: IndividualStanding;
   onClick: () => void;
 }> = ({ row, onClick }) => {
+  const hasPoints = row.totalPoints > 0;
   const cardStyle =
-    row.zone === 'gold'
+    hasPoints && row.zone === 'gold'
       ? 'odisea-card-gold'
-      : row.zone === 'silver'
+      : hasPoints && row.zone === 'silver'
         ? 'odisea-card-silver'
-        : row.zone === 'asado'
+        : hasPoints && row.zone === 'asado'
           ? 'odisea-card-asado'
           : 'odisea-card';
 
@@ -238,14 +239,14 @@ const IndividualCard: React.FC<{
         {/* Posición + Avatar + Nombre */}
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-7 text-center shrink-0">
-            {row.rank === 1 ? (
+            {hasPoints && row.rank === 1 ? (
               <LaurelIcon className="w-6 h-6 text-[#D4AF37] mx-auto" />
-            ) : row.rank === 2 ? (
+            ) : hasPoints && row.rank === 2 ? (
               <MedalBadgeIcon className="w-5 h-5 text-[#C0C6CE] mx-auto" />
             ) : (
               <span
                 className={`font-epic text-base font-bold tabular-nums ${
-                  row.zone === 'asado' ? 'text-[#E06C65]' : 'text-[#9CA3AF]'
+                  hasPoints && row.zone === 'asado' ? 'text-[#E06C65]' : 'text-[#9CA3AF]'
                 }`}
               >
                 {row.rank}°
@@ -342,10 +343,11 @@ const ConstructorCard: React.FC<{
   row: ConstructorStanding;
   onSelectPlayer: (playerId: string) => void;
 }> = ({ row, onSelectPlayer }) => {
+  const hasPoints = row.totalPoints > 0;
   const cardStyle =
-    row.zone === 'gold'
+    hasPoints && row.zone === 'gold'
       ? 'odisea-card-gold'
-      : row.zone === 'asado_after'
+      : hasPoints && row.zone === 'asado_after'
         ? 'odisea-card-asado'
         : 'odisea-card';
 
@@ -354,12 +356,12 @@ const ConstructorCard: React.FC<{
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-[#0E1014]/80 border border-[#262B36] flex items-center justify-center shrink-0">
-            {row.rank === 1 ? (
+            {hasPoints && row.rank === 1 ? (
               <LaurelIcon className="w-5 h-5 text-[#D4AF37]" />
             ) : (
               <span
                 className={`font-epic text-sm font-bold tabular-nums ${
-                  row.zone === 'asado_after' ? 'text-[#E06C65]' : 'text-[#9CA3AF]'
+                  hasPoints && row.zone === 'asado_after' ? 'text-[#E06C65]' : 'text-[#9CA3AF]'
                 }`}
               >
                 {row.rank}°

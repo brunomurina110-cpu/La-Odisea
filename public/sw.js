@@ -1,4 +1,4 @@
-const CACHE_NAME = 'la-odisea-pwa-v5';
+const CACHE_NAME = 'la-odisea-pwa-v6';
 const STATIC_ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png'];
 
 // Recibe Web Push real en segundo plano (aunque la app esté cerrada o la pantalla bloqueada)

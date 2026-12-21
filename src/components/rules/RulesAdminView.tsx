@@ -53,6 +53,7 @@ export const RulesAdminView: React.FC<RulesAdminViewProps> = ({
   const {
     state,
     backend,
+    currentPlayer,
     isAdminUnlocked,
     unlockAdmin,
     lockAdmin,
@@ -63,11 +64,18 @@ export const RulesAdminView: React.FC<RulesAdminViewProps> = ({
     resetToDemo,
   } = useOdisea();
 
-  const [section, setSection] = useState<'reglamento' | 'admin'>(initialSection);
+  const canAccessAdmin = Boolean(
+    currentPlayer?.is_admin || currentPlayer?.nickname.toLowerCase() === 'bruno'
+  );
+  const [section, setSection] = useState<'reglamento' | 'admin'>(
+    canAccessAdmin ? initialSection : 'reglamento'
+  );
   const [adminPinInput, setAdminPinInput] = useState('');
   const [pinError, setPinError] = useState<string | null>(null);
 
   if (!state) return null;
+
+  const activeSection: 'reglamento' | 'admin' = canAccessAdmin ? section : 'reglamento';
 
   const handleUnlock = (e: React.FormEvent) => {
     e.preventDefault();
@@ -81,35 +89,42 @@ export const RulesAdminView: React.FC<RulesAdminViewProps> = ({
 
   return (
     <div className="space-y-4 animate-fade-up">
-      {/* Sub-navegación Reglamento vs Admin */}
-      <div className="grid grid-cols-2 p-1 rounded-xl bg-[#171A21] border border-[#262B36]">
-        <button
-          type="button"
-          onClick={() => setSection('reglamento')}
-          className={`py-2.5 px-3 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
-            section === 'reglamento'
-              ? 'bg-[#0E1014] text-[#D4AF37] border border-[#C9A45C]/40'
-              : 'text-[#9CA3AF] hover:text-[#F4F4F2]'
-          }`}
-        >
-          <ScrollText className="w-3.5 h-3.5" />
-          Reglamento
-        </button>
-        <button
-          type="button"
-          onClick={() => setSection('admin')}
-          className={`py-2.5 px-3 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
-            section === 'admin'
-              ? 'bg-[#0E1014] text-[#D4AF37] border border-[#C9A45C]/40'
-              : 'text-[#9CA3AF] hover:text-[#F4F4F2]'
-          }`}
-        >
-          <ShieldCheck className="w-3.5 h-3.5" />
-          Panel Admin
-        </button>
-      </div>
+      {/* Sub-navegación Reglamento vs Admin (Panel Admin visible exclusivamente para Bruno) */}
+      {canAccessAdmin ? (
+        <div className="grid grid-cols-2 p-1 rounded-xl bg-[#171A21] border border-[#262B36]">
+          <button
+            type="button"
+            onClick={() => setSection('reglamento')}
+            className={`py-2.5 px-3 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
+              activeSection === 'reglamento'
+                ? 'bg-[#0E1014] text-[#D4AF37] border border-[#C9A45C]/40'
+                : 'text-[#9CA3AF] hover:text-[#F4F4F2]'
+            }`}
+          >
+            <ScrollText className="w-3.5 h-3.5" />
+            Reglamento
+          </button>
+          <button
+            type="button"
+            onClick={() => setSection('admin')}
+            className={`py-2.5 px-3 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
+              activeSection === 'admin'
+                ? 'bg-[#0E1014] text-[#D4AF37] border border-[#C9A45C]/40'
+                : 'text-[#9CA3AF] hover:text-[#F4F4F2]'
+            }`}
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            Panel Admin
+          </button>
+        </div>
+      ) : (
+        <div className="flex items-center gap-2 px-1">
+          <ScrollText className="w-4 h-4 text-[#D4AF37]" />
+          <h1 className="font-epic text-base font-bold text-[#F4F4F2]">Reglamento Oficial</h1>
+        </div>
+      )}
 
-      {section === 'reglamento' ? (
+      {activeSection === 'reglamento' ? (
         <RulesDocument />
       ) : !isAdminUnlocked ? (
         <form
