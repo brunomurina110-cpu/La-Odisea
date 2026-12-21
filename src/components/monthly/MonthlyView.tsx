@@ -4,8 +4,6 @@ import { useOdisea } from '../../context/OdiseaContext';
 import {
   computeMonthlyStandings,
   getSeasonMonths,
-  isDecemberAllowedForSeason,
-  MONTHLY_BONUS_POINTS,
 } from '../../engine/scoring';
 import { LaurelIcon } from '../icons/OdiseaIcons';
 
@@ -49,7 +47,6 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
   if (!state || !seasonProgress) return null;
 
   const seasonMonths = getSeasonMonths(state.season.year);
-  const decAllowed = isDecemberAllowedForSeason(state.season.year);
   const monthMeta =
     seasonMonths.find((m) => m.month === selectedMonth) ?? seasonMonths[seasonMonths.length - 1];
   const existingBonus = state.monthly_bonuses.find(
@@ -92,14 +89,7 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
     <div className="space-y-4 animate-fade-up">
       {/* Título */}
       <div className="flex items-center justify-between gap-2">
-        <div>
-          <h1 className="font-epic text-lg font-bold text-[#F4F4F2]">
-            Carrera Mensual · Bonus +{MONTHLY_BONUS_POINTS}
-          </h1>
-          <p className="text-xs text-[#9CA3AF]">
-            Solo suman actividades y desafíos de ese mes calendario ({decAllowed ? 'Ene–Dic 2026 prueba' : 'Ene–Nov'})
-          </p>
-        </div>
+        <h1 className="font-epic text-lg font-bold text-[#F4F4F2]">Carrera Mensual</h1>
       </div>
 
       {/* Selector horizontal de meses */}
@@ -154,7 +144,7 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
                     Ganador del mes: {existingWinner.name}
                   </p>
                   <p className="text-[11px] text-[#D4AF37]">
-                    Bonus +10 pts acreditado en Individual y Constructores
+                    Bonus +10 pts acreditado en Individual y Clanes
                   </p>
                 </div>
               </div>
@@ -265,13 +255,12 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
         )}
       </section>
 
-      {/* Tabla exclusiva del mes seleccionado */}
+      {/* Tabla del mes seleccionado */}
       <section className="odisea-card rounded-2xl overflow-hidden">
-        <div className="px-4 py-3 border-b border-[#262B36] flex items-center justify-between">
+        <div className="px-4 py-3 border-b border-[#262B36]">
           <h2 className="font-epic text-xs font-semibold uppercase tracking-[0.14em] text-[#9CA3AF]">
-            Ranking exclusivo · {monthMeta.name}
+            Ranking {monthMeta.name}
           </h2>
-          <span className="text-[11px] text-[#9CA3AF]">Sin bonos previos</span>
         </div>
 
         <div className="divide-y divide-[#262B36]/75">

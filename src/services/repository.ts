@@ -4,6 +4,7 @@ import { createSeedState } from '../data/seed';
 import type { StoredPushSubscription } from './notifications';
 import type {
   Activity,
+  ActivityReaction,
   MonthlyBonus,
   OdiseaState,
   Player,
@@ -22,6 +23,8 @@ export interface OdiseaRepository {
   addActivity(activity: Activity): Promise<Activity>;
   updateActivity(activity: Activity): Promise<Activity>;
   deleteActivity(activityId: string): Promise<void>;
+  addReaction(reaction: ActivityReaction): Promise<ActivityReaction>;
+  removeReaction(reactionId: string): Promise<void>;
   upsertMonthlyBonus(bonus: MonthlyBonus): Promise<MonthlyBonus>;
   deleteMonthlyBonus(month: number, year: number): Promise<void>;
   updatePlayer(player: Player): Promise<Player>;
@@ -41,6 +44,7 @@ function hydrateStateDefaults(parsed: OdiseaState): OdiseaState {
   const fallback = createSeedState();
   return {
     ...parsed,
+    reactions: Array.isArray(parsed.reactions) ? parsed.reactions : [],
     players: parsed.players.map((p) => ({
       ...p,
       drive_folder_id: p.drive_folder_id ?? null,
@@ -106,6 +110,23 @@ class LocalStorageRepository implements OdiseaRepository {
   async deleteActivity(activityId: string): Promise<void> {
     const state = this.readRaw();
     state.activities = state.activities.filter((a) => a.id !== activityId);
+    state.reactions = (state.reactions ?? []).filter((r) => r.activity_id !== activityId);
+    this.writeRaw(state);
+  }
+
+  async addReaction(reaction: ActivityReaction): Promise<ActivityReaction> {
+    const state = this.readRaw();
+    const list = state.reactions ?? [];
+    if (!list.some((r) => r.id === reaction.id)) {
+      state.reactions = [...list, reaction];
+      this.writeRaw(state);
+    }
+    return reaction;
+  }
+
+  async removeReaction(reactionId: string): Promise<void> {
+    const state = this.readRaw();
+    state.reactions = (state.reactions ?? []).filter((r) => r.id !== reactionId);
     this.writeRaw(state);
   }
 
@@ -200,13 +221,15 @@ class SupabaseRepository implements OdiseaRepository {
   }
 
   async loadState(): Promise<OdiseaState> {
-    const [teamsRes, playersRes, activitiesRes, bonusesRes, seasonRes] = await Promise.all([
-      this.client.from('teams').select('*'),
-      this.client.from('players').select('*'),
-      this.client.from('activities').select('*').order('date', { ascending: false }),
-      this.client.from('monthly_bonuses').select('*').order('month', { ascending: true }),
-      this.client.from('season_config').select('*').eq('id', 'active').maybeSingle(),
-    ]);
+    const [teamsRes, playersRes, activitiesRes, reactionsRes, bonusesRes, seasonRes] =
+      await Promise.all([
+        this.client.from('teams').select('*'),
+        this.client.from('players').select('*'),
+        this.client.from('activities').select('*').order('date', { ascending: false }),
+        this.client.from('activity_reactions').select('*').order('created_at', { ascending: true }),
+        this.client.from('monthly_bonuses').select('*').order('month', { ascending: true }),
+        this.client.from('season_config').select('*').eq('id', 'active').maybeSingle(),
+      ]);
 
     const fallback = createSeedState();
     return hydrateStateDefaults({
@@ -215,6 +238,7 @@ class SupabaseRepository implements OdiseaRepository {
         ? (playersRes.data as Player[])
         : fallback.players,
       activities: (activitiesRes.data as Activity[] | null) ?? [],
+      reactions: (reactionsRes.data as ActivityReaction[] | null) ?? [],
       monthly_bonuses: (bonusesRes.data as MonthlyBonus[] | null) ?? [],
       season: (seasonRes.data as SeasonConfig | null) ?? fallback.season,
     });
@@ -234,6 +258,22 @@ class SupabaseRepository implements OdiseaRepository {
 
   async deleteActivity(activityId: string): Promise<void> {
     const { error } = await this.client.from('activities').delete().eq('id', activityId);
+    if (error) throw error;
+  }
+
+  async addReaction(reaction: ActivityReaction): Promise<ActivityReaction> {
+    const { error } = await this.client
+      .from('activity_reactions')
+      .upsert(reaction, { onConflict: 'id' });
+    if (error) throw error;
+    return reaction;
+  }
+
+  async removeReaction(reactionId: string): Promise<void> {
+    const { error } = await this.client
+      .from('activity_reactions')
+      .delete()
+      .eq('id', reactionId);
     if (error) throw error;
   }
 
@@ -371,6 +411,11 @@ class SupabaseRepository implements OdiseaRepository {
       .on(
         'postgres_changes',
         { event: 'DELETE', schema: 'public', table: 'activities' },
+        onExternalChange
+      )
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'activity_reactions' },
         onExternalChange
       )
       .on(

@@ -1,5 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import { Award, BarChart3, Bike, Calendar, Footprints, Flame, Users } from 'lucide-react';
+import {
+  Award,
+  BarChart3,
+  Bike,
+  Calendar,
+  Footprints,
+  Grid3X3,
+  Shield,
+  TrendingUp,
+  Users,
+} from 'lucide-react';
 import { useOdisea } from '../../context/OdiseaContext';
 import {
   ACTIVITY_META,
@@ -8,19 +18,78 @@ import {
   parseIsoDate,
 } from '../../engine/scoring';
 import type { ActivityType } from '../../types/odisea';
-import { ActivityTypeIcon, LaurelIcon } from '../icons/OdiseaIcons';
+import { ActivityTypeIcon } from '../icons/OdiseaIcons';
 
 interface StatsViewProps {
   onSelectPlayer: (playerId: string) => void;
 }
 
+type StatsScope = 'jugadores' | 'clanes';
+type HeatmapMetric = 'cargas' | 'puntos';
+
 const ACTIVITY_TYPES: ActivityType[] = ['gym', 'entreno', 'correr', 'bici', 'desafio'];
+
+/** Paleta de colores bien diferenciados por jugador (inspirada en el gráfico de Progreso) */
+const PLAYER_LINE_COLORS = [
+  '#22C55E', // verde brillante
+  '#EF4444', // rojo
+  '#3B82F6', // azul
+  '#F43F5E', // rosa fuerte
+  '#E879F9', // magenta
+  '#FACC15', // amarillo
+  '#F97316', // naranja
+  '#A855F7', // violeta
+  '#22D3EE', // cian
+];
+
+interface EntitySeries {
+  id: string;
+  label: string;
+  color: string;
+  isPlayer: boolean;
+  /** Puntos acumulados en cada punto del eje X (mismo largo que timelineDates) */
+  cumulativeSeries: number[];
+  finalPoints: number;
+  monthlyCounts: Record<number, number>;
+  monthlyPoints: Record<number, number>;
+  totalCount: number;
+  totalPoints: number;
+}
+
+function getHeatmapCellStyle(value: number, maxVal: number): { bg: string; text: string } {
+  if (value <= 0) {
+    return {
+      bg: 'rgba(194, 65, 59, 0.26)',
+      text: '#FCA5A5',
+    };
+  }
+  const ratio = maxVal > 0 ? value / maxVal : 0;
+  if (ratio >= 0.72) {
+    return {
+      bg: 'rgba(34, 197, 94, 0.28)',
+      text: '#BBF7D0',
+    };
+  }
+  if (ratio >= 0.42) {
+    return {
+      bg: 'rgba(245, 158, 11, 0.26)',
+      text: '#FDE68A',
+    };
+  }
+  return {
+    bg: 'rgba(194, 65, 59, 0.28)',
+    text: '#FECACA',
+  };
+}
 
 export const StatsView: React.FC<StatsViewProps> = ({ onSelectPlayer }) => {
   const { state } = useOdisea();
-  // Arrays vacíos significan "Todos"
+  const [scope, setScope] = useState<StatsScope>('jugadores');
   const [selectedPlayerIds, setSelectedPlayerIds] = useState<string[]>([]);
+  const [selectedClanIds, setSelectedClanIds] = useState<string[]>([]);
   const [selectedMonths, setSelectedMonths] = useState<number[]>([]);
+  const [heatmapMetric, setHeatmapMetric] = useState<HeatmapMetric>('cargas');
+  const [highlightedEntityId, setHighlightedEntityId] = useState<string | null>(null);
 
   const seasonMonths = useMemo(
     () => (state ? getSeasonMonths(state.season.year) : []),
@@ -33,6 +102,12 @@ export const StatsView: React.FC<StatsViewProps> = ({ onSelectPlayer }) => {
     );
   };
 
+  const toggleClan = (id: string) => {
+    setSelectedClanIds((prev) =>
+      prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id]
+    );
+  };
+
   const toggleMonth = (month: number) => {
     setSelectedMonths((prev) =>
       prev.includes(month) ? prev.filter((m) => m !== month) : [...prev, month]
@@ -42,33 +117,54 @@ export const StatsView: React.FC<StatsViewProps> = ({ onSelectPlayer }) => {
   const analytics = useMemo(() => {
     if (!state) return null;
 
-    const activePlayerIds =
-      selectedPlayerIds.length > 0
-        ? new Set(selectedPlayerIds)
-        : new Set(state.players.map((p) => p.id));
-
-    const activeMonths =
+    const activeMonthsList =
       selectedMonths.length > 0
-        ? new Set(selectedMonths)
-        : new Set(seasonMonths.map((m) => m.month));
+        ? seasonMonths.filter((m) => selectedMonths.includes(m.month))
+        : [...seasonMonths];
+    const activeMonthsSet = new Set(activeMonthsList.map((m) => m.month));
 
-    const teamMap = new Map(state.teams.map((t) => [t.id, t]));
     const playerMap = new Map(state.players.map((p) => [p.id, p]));
+    const playerColorMap = new Map(
+      state.players.map((p, i) => [p.id, PLAYER_LINE_COLORS[i % PLAYER_LINE_COLORS.length]])
+    );
+
+    // Determinar jugadores activos según el alcance (Jugadores vs Clanes)
+    let activePlayerIds: Set<string>;
+    let activeTeams = state.teams;
+
+    if (scope === 'jugadores') {
+      activePlayerIds =
+        selectedPlayerIds.length > 0
+          ? new Set(selectedPlayerIds)
+          : new Set(state.players.map((p) => p.id));
+    } else {
+      activeTeams =
+        selectedClanIds.length > 0
+          ? state.teams.filter((t) => selectedClanIds.includes(t.id))
+          : state.teams;
+      const teamIdSet = new Set(activeTeams.map((t) => t.id));
+      activePlayerIds = new Set(
+        state.players
+          .filter((p) => p.team_id !== null && teamIdSet.has(p.team_id))
+          .map((p) => p.id)
+      );
+    }
 
     const filteredActivities = state.activities.filter((a) => {
       if (!isValidCompetitionDate(a.date, state.season.year)) return false;
       if (!activePlayerIds.has(a.player_id)) return false;
       const parsed = parseIsoDate(a.date);
-      return parsed !== null && activeMonths.has(parsed.month);
+      return parsed !== null && activeMonthsSet.has(parsed.month);
     });
 
     const filteredBonuses = state.monthly_bonuses.filter(
       (b) =>
         b.year === state.season.year &&
         activePlayerIds.has(b.player_id) &&
-        activeMonths.has(b.month)
+        activeMonthsSet.has(b.month)
     );
 
+    // KPIs globales del filtro
     const activityPoints = filteredActivities.reduce((s, a) => s + a.points, 0);
     const bonusPoints = filteredBonuses.reduce((s, b) => s + b.points, 0);
     const totalPoints = activityPoints + bonusPoints;
@@ -76,8 +172,8 @@ export const StatsView: React.FC<StatsViewProps> = ({ onSelectPlayer }) => {
 
     let totalRunningKm = 0;
     let totalCyclingKm = 0;
-    let longestRun: { km: number; playerName: string } | null = null;
-    let longestRide: { km: number; playerName: string } | null = null;
+    let longestRun: { km: number; label: string } | null = null;
+    let longestRide: { km: number; label: string } | null = null;
 
     const byType: Record<ActivityType, { count: number; points: number }> = {
       gym: { count: 0, points: 0 },
@@ -95,67 +191,136 @@ export const StatsView: React.FC<StatsViewProps> = ({ onSelectPlayer }) => {
       if (act.type === 'correr' && act.distance_km) {
         totalRunningKm += act.distance_km;
         if (!longestRun || act.distance_km > longestRun.km) {
-          longestRun = { km: act.distance_km, playerName: pName };
+          longestRun = { km: act.distance_km, label: pName };
         }
       }
       if (act.type === 'bici' && act.distance_km) {
         totalCyclingKm += act.distance_km;
         if (!longestRide || act.distance_km > longestRide.km) {
-          longestRide = { km: act.distance_km, playerName: pName };
+          longestRide = { km: act.distance_km, label: pName };
         }
       }
     }
 
-    // Comparativa por jugador seleccionado
-    const playerRows = state.players
-      .filter((p) => activePlayerIds.has(p.id))
-      .map((player) => {
-        const pActs = filteredActivities.filter((a) => a.player_id === player.id);
-        const pBon = filteredBonuses.filter((b) => b.player_id === player.id);
-        const pts = pActs.reduce((s, a) => s + a.points, 0) + pBon.reduce((s, b) => s + b.points, 0);
-        const runKm = pActs
-          .filter((a) => a.type === 'correr')
-          .reduce((s, a) => s + (a.distance_km ?? 0), 0);
-        const bikeKm = pActs
-          .filter((a) => a.type === 'bici')
-          .reduce((s, a) => s + (a.distance_km ?? 0), 0);
-        const team = player.team_id ? teamMap.get(player.team_id) : undefined;
+    // Construir línea de tiempo de fechas únicas (actividades + cierres mensuales)
+    const dateSet = new Set<string>();
+    for (const act of filteredActivities) dateSet.add(act.date);
+    for (const bon of filteredBonuses) {
+      const bonusDate = `${state.season.year}-${String(bon.month).padStart(2, '0')}-28`;
+      dateSet.add(bonusDate);
+    }
+    const sortedDates = Array.from(dateSet).sort((a, b) => a.localeCompare(b));
+    // Punto inicial 0 para que todas las líneas arranquen limpias desde el origen
+    const timelineDates = sortedDates.length > 0 ? ['__start__', ...sortedDates] : ['__start__'];
 
-        return {
-          player,
-          accent: team?.color_accent ?? '#64748B',
-          points: pts,
-          sessions: pActs.length,
-          bonuses: pBon.length,
-          runKm: Math.round(runKm * 10) / 10,
-          bikeKm: Math.round(bikeKm * 10) / 10,
-        };
-      })
-      .sort((a, b) => b.points - a.points || a.player.nickname.localeCompare(b.player.nickname));
+    const buildSeriesForMembers = (
+      id: string,
+      label: string,
+      color: string,
+      isPlayer: boolean,
+      memberIds: Set<string>
+    ): EntitySeries => {
+      const deltaByDate = new Map<string, number>();
+      const monthlyCounts: Record<number, number> = {};
+      const monthlyPoints: Record<number, number> = {};
+      for (const m of activeMonthsList) {
+        monthlyCounts[m.month] = 0;
+        monthlyPoints[m.month] = 0;
+      }
 
-    // Evolución por mes seleccionado
-    const monthlySeries = seasonMonths
-      .filter((m) => activeMonths.has(m.month))
-      .map((m) => {
-        const mActs = filteredActivities.filter((a) => parseIsoDate(a.date)?.month === m.month);
-        const mBons = filteredBonuses.filter((b) => b.month === m.month);
-        const pts = mActs.reduce((s, a) => s + a.points, 0) + mBons.reduce((s, b) => s + b.points, 0);
-        return {
-          month: m.month,
-          short: m.short,
-          name: m.name,
-          points: pts,
-          sessions: mActs.length,
-        };
+      let totalCount = 0;
+      let totalPts = 0;
+
+      for (const act of filteredActivities) {
+        if (!memberIds.has(act.player_id)) continue;
+        deltaByDate.set(act.date, (deltaByDate.get(act.date) ?? 0) + act.points);
+        const m = parseIsoDate(act.date)?.month;
+        if (m !== undefined && monthlyCounts[m] !== undefined) {
+          monthlyCounts[m] += 1;
+          monthlyPoints[m] += act.points;
+        }
+        totalCount += 1;
+        totalPts += act.points;
+      }
+
+      for (const bon of filteredBonuses) {
+        if (!memberIds.has(bon.player_id)) continue;
+        const bDate = `${state.season.year}-${String(bon.month).padStart(2, '0')}-28`;
+        deltaByDate.set(bDate, (deltaByDate.get(bDate) ?? 0) + bon.points);
+        if (monthlyPoints[bon.month] !== undefined) {
+          monthlyPoints[bon.month] += bon.points;
+        }
+        totalPts += bon.points;
+      }
+
+      let running = 0;
+      const cumulativeSeries = timelineDates.map((d) => {
+        if (d === '__start__') return 0;
+        running += deltaByDate.get(d) ?? 0;
+        return running;
       });
 
-    // Mes con más puntos
-    const bestMonth = monthlySeries.reduce<(typeof monthlySeries)[number] | null>(
-      (best, cur) => (!best || cur.points > best.points ? cur : best),
-      null
+      return {
+        id,
+        label,
+        color,
+        isPlayer,
+        cumulativeSeries,
+        finalPoints: running,
+        monthlyCounts,
+        monthlyPoints,
+        totalCount,
+        totalPoints: totalPts,
+      };
+    };
+
+    const entities: EntitySeries[] =
+      scope === 'jugadores'
+        ? state.players
+            .filter((p) => activePlayerIds.has(p.id))
+            .map((p) =>
+              buildSeriesForMembers(
+                p.id,
+                p.nickname,
+                playerColorMap.get(p.id) ?? '#C9A45C',
+                true,
+                new Set([p.id])
+              )
+            )
+        : activeTeams.map((team) => {
+            const members = new Set(
+              state.players.filter((p) => p.team_id === team.id).map((p) => p.id)
+            );
+            return buildSeriesForMembers(team.id, team.name, team.color_accent, false, members);
+          });
+
+    entities.sort(
+      (a, b) => b.finalPoints - a.finalPoints || a.label.localeCompare(b.label, 'es')
+    );
+
+    const maxCumulative = Math.max(
+      10,
+      ...entities.flatMap((e) => e.cumulativeSeries)
+    );
+
+    // Máximo por celda para escalar el mapa de calor
+    const heatmapMax = Math.max(
+      1,
+      ...entities.flatMap((e) =>
+        activeMonthsList.map((m) =>
+          heatmapMetric === 'cargas'
+            ? (e.monthlyCounts[m.month] ?? 0)
+            : (e.monthlyPoints[m.month] ?? 0)
+        )
+      )
     );
 
     return {
+      activeMonthsList,
+      timelineDates,
+      entities,
+      maxCumulative,
+      heatmapMax,
       totalPoints,
       activityPoints,
       bonusPoints,
@@ -164,37 +329,73 @@ export const StatsView: React.FC<StatsViewProps> = ({ onSelectPlayer }) => {
       totalCyclingKm: Math.round(totalCyclingKm * 10) / 10,
       longestRun,
       longestRide,
-      bestMonth: bestMonth && bestMonth.points > 0 ? bestMonth : null,
       byType,
-      playerRows,
-      monthlySeries,
     };
-  }, [state, selectedPlayerIds, selectedMonths, seasonMonths]);
+  }, [
+    state,
+    scope,
+    selectedPlayerIds,
+    selectedClanIds,
+    selectedMonths,
+    seasonMonths,
+    heatmapMetric,
+  ]);
 
   if (!state || !analytics) return null;
 
-  const maxPlayerPts = Math.max(1, ...analytics.playerRows.map((r) => r.points));
-  const maxMonthPts = Math.max(1, ...analytics.monthlySeries.map((m) => m.points));
+  const hasActiveFilter =
+    selectedMonths.length > 0 ||
+    (scope === 'jugadores' ? selectedPlayerIds.length > 0 : selectedClanIds.length > 0);
+
+  // Dimensiones SVG del gráfico acumulativo (Progreso)
+  const chartW = 540;
+  const chartH = 220;
+  const padL = 38;
+  const padR = 14;
+  const padT = 14;
+  const padB = 26;
+  const plotW = chartW - padL - padR;
+  const plotH = chartH - padT - padB;
+
+  // Escala Y redondeada limpia
+  const rawStep = Math.ceil(analytics.maxCumulative / 4 / 5) * 5 || 5;
+  const yMax = rawStep * 4;
+  const yTicks = [0, rawStep, rawStep * 2, rawStep * 3, yMax];
+
+  const xCount = Math.max(1, analytics.timelineDates.length - 1);
+  const toX = (idx: number) =>
+    analytics.timelineDates.length <= 1 ? padL : padL + (idx / xCount) * plotW;
+  const toY = (val: number) => padT + plotH - (Math.max(0, val) / yMax) * plotH;
+
+  // Etiquetas de meses en el eje X (máx. 6 para no encimar)
+  const xTickIndices: Array<{ idx: number; label: string }> = [];
+  const seenMonths = new Set<number>();
+  analytics.timelineDates.forEach((d, idx) => {
+    if (d === '__start__') return;
+    const m = parseIsoDate(d)?.month;
+    if (m && !seenMonths.has(m)) {
+      seenMonths.add(m);
+      const meta = seasonMonths.find((sm) => sm.month === m);
+      if (meta) xTickIndices.push({ idx, label: meta.short });
+    }
+  });
 
   return (
     <div className="space-y-4 animate-fade-up">
       {/* Título */}
       <div className="flex items-center justify-between gap-2">
-        <div>
-          <h1 className="font-epic text-lg font-bold text-[#F4F4F2] flex items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-[#D4AF37]" />
-            Estadísticas
-          </h1>
-          <p className="text-xs text-[#9CA3AF]">
-            Combiná uno o varios jugadores y meses para comparar métricas
-          </p>
-        </div>
-        {(selectedPlayerIds.length > 0 || selectedMonths.length > 0) && (
+        <h1 className="font-epic text-lg font-bold text-[#F4F4F2] flex items-center gap-2">
+          <BarChart3 className="w-5 h-5 text-[#D4AF37]" />
+          Estadísticas
+        </h1>
+        {hasActiveFilter && (
           <button
             type="button"
             onClick={() => {
               setSelectedPlayerIds([]);
+              setSelectedClanIds([]);
               setSelectedMonths([]);
+              setHighlightedEntityId(null);
             }}
             className="text-[11px] font-semibold text-[#C9A45C] hover:text-[#F5DFA0] shrink-0"
           >
@@ -203,54 +404,127 @@ export const StatsView: React.FC<StatsViewProps> = ({ onSelectPlayer }) => {
         )}
       </div>
 
-      {/* Filtros multi-selección: Usuarios + Meses */}
+      {/* Selector Jugadores vs Clanes */}
+      <div className="grid grid-cols-2 p-1 rounded-xl bg-[#171A21] border border-[#262B36]">
+        <button
+          type="button"
+          onClick={() => {
+            setScope('jugadores');
+            setHighlightedEntityId(null);
+          }}
+          className={`py-2 px-3 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
+            scope === 'jugadores'
+              ? 'bg-[#0E1014] text-[#D4AF37] border border-[#C9A45C]/40'
+              : 'text-[#9CA3AF] hover:text-[#F4F4F2]'
+          }`}
+        >
+          <Users className="w-3.5 h-3.5" />
+          Jugadores
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setScope('clanes');
+            setHighlightedEntityId(null);
+          }}
+          className={`py-2 px-3 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
+            scope === 'clanes'
+              ? 'bg-[#0E1014] text-[#D4AF37] border border-[#C9A45C]/40'
+              : 'text-[#9CA3AF] hover:text-[#F4F4F2]'
+          }`}
+        >
+          <Shield className="w-3.5 h-3.5" />
+          Clanes
+        </button>
+      </div>
+
+      {/* Filtros multi-selección */}
       <section className="odisea-card rounded-2xl p-3.5 space-y-3">
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#C9A45C]">
+        {scope === 'jugadores' ? (
+          <div>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#C9A45C] mb-2">
               <Users className="w-3.5 h-3.5" />
               Jugadores ({selectedPlayerIds.length === 0 ? 'Todos' : selectedPlayerIds.length})
             </span>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedPlayerIds([])}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                  selectedPlayerIds.length === 0
+                    ? 'bg-[#D4AF37] text-[#0E1014] border-[#D4AF37]'
+                    : 'bg-[#0E1014] text-[#9CA3AF] border-[#262B36] hover:text-[#F4F4F2]'
+                }`}
+              >
+                Todos
+              </button>
+              {state.players.map((p) => {
+                const active = selectedPlayerIds.includes(p.id);
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => togglePlayer(p.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                      active
+                        ? 'bg-[#D4AF37]/18 text-[#F5DFA0] border-[#D4AF37]'
+                        : 'bg-[#0E1014] text-[#9CA3AF] border-[#262B36] hover:text-[#F4F4F2]'
+                    }`}
+                  >
+                    {p.nickname}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => setSelectedPlayerIds([])}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
-                selectedPlayerIds.length === 0
-                  ? 'bg-[#D4AF37] text-[#0E1014] border-[#D4AF37]'
-                  : 'bg-[#0E1014] text-[#9CA3AF] border-[#262B36] hover:text-[#F4F4F2]'
-              }`}
-            >
-              Todos
-            </button>
-            {state.players.map((p) => {
-              const active = selectedPlayerIds.includes(p.id);
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => togglePlayer(p.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
-                    active
-                      ? 'bg-[#D4AF37]/18 text-[#F5DFA0] border-[#D4AF37]'
-                      : 'bg-[#0E1014] text-[#9CA3AF] border-[#262B36] hover:text-[#F4F4F2]'
-                  }`}
-                >
-                  {p.nickname}
-                </button>
-              );
-            })}
+        ) : (
+          <div>
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#C9A45C] mb-2">
+              <Shield className="w-3.5 h-3.5" />
+              Clanes ({selectedClanIds.length === 0 ? 'Todos' : selectedClanIds.length})
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedClanIds([])}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                  selectedClanIds.length === 0
+                    ? 'bg-[#D4AF37] text-[#0E1014] border-[#D4AF37]'
+                    : 'bg-[#0E1014] text-[#9CA3AF] border-[#262B36] hover:text-[#F4F4F2]'
+                }`}
+              >
+                Todos
+              </button>
+              {state.teams.map((t) => {
+                const active = selectedClanIds.includes(t.id);
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => toggleClan(t.id)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors inline-flex items-center gap-1.5 ${
+                      active
+                        ? 'bg-[#D4AF37]/18 text-[#F5DFA0] border-[#D4AF37]'
+                        : 'bg-[#0E1014] text-[#9CA3AF] border-[#262B36] hover:text-[#F4F4F2]'
+                    }`}
+                  >
+                    <span
+                      className="w-2 h-2 rounded-full"
+                      style={{ backgroundColor: t.color_accent }}
+                    />
+                    {t.name}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="pt-2 border-t border-[#262B36]/80">
-          <div className="flex items-center justify-between mb-2">
-            <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#C9A45C]">
-              <Calendar className="w-3.5 h-3.5" />
-              Meses ({selectedMonths.length === 0 ? 'Todos' : selectedMonths.length})
-            </span>
-          </div>
+          <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#C9A45C] mb-2">
+            <Calendar className="w-3.5 h-3.5" />
+            Meses ({selectedMonths.length === 0 ? 'Todos' : selectedMonths.length})
+          </span>
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
@@ -284,11 +558,11 @@ export const StatsView: React.FC<StatsViewProps> = ({ onSelectPlayer }) => {
         </div>
       </section>
 
-      {/* KPIs principales del filtro */}
+      {/* KPIs acumulativos (Puntos, Cargas, Km Corridos, Km Bici) */}
       <section className="grid grid-cols-2 gap-2.5">
         <div className="odisea-card rounded-2xl p-3.5">
           <span className="text-[10px] uppercase tracking-wider text-[#9CA3AF]">
-            Puntos en selección
+            Puntos acumulados
           </span>
           <p className="text-2xl font-extrabold text-[#D4AF37] tabular-nums mt-1">
             {analytics.totalPoints}
@@ -319,7 +593,7 @@ export const StatsView: React.FC<StatsViewProps> = ({ onSelectPlayer }) => {
           </p>
           <span className="text-[10px] text-[#9CA3AF] truncate block">
             {analytics.longestRun
-              ? `Máx: ${analytics.longestRun.km} km (${analytics.longestRun.playerName})`
+              ? `Máx: ${analytics.longestRun.km} km (${analytics.longestRun.label})`
               : 'Sin corridas aún'}
           </span>
         </div>
@@ -334,123 +608,300 @@ export const StatsView: React.FC<StatsViewProps> = ({ onSelectPlayer }) => {
           </p>
           <span className="text-[10px] text-[#9CA3AF] truncate block">
             {analytics.longestRide
-              ? `Máx: ${analytics.longestRide.km} km (${analytics.longestRide.playerName})`
+              ? `Máx: ${analytics.longestRide.km} km (${analytics.longestRide.label})`
               : 'Sin rodadas aún'}
           </span>
         </div>
       </section>
 
-      {/* Comparativa entre jugadores seleccionados */}
+      {/* Gráfico de Progreso Acumulativo (multi-línea) */}
       <section className="odisea-card rounded-2xl p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="font-epic text-xs font-bold uppercase tracking-[0.14em] text-[#C9A45C]">
-            Comparativa por Jugador
-          </h2>
-          <span className="text-[11px] text-[#9CA3AF]">Tocá para abrir perfil</span>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <TrendingUp className="w-4 h-4 text-[#D4AF37]" />
+            <h2 className="font-epic text-xs font-bold uppercase tracking-[0.14em] text-[#C9A45C]">
+              Progreso Acumulativo · {scope === 'jugadores' ? 'Jugadores' : 'Clanes'}
+            </h2>
+          </div>
+          {highlightedEntityId && (
+            <button
+              type="button"
+              onClick={() => setHighlightedEntityId(null)}
+              className="text-[10px] text-[#9CA3AF] hover:text-[#F4F4F2]"
+            >
+              Ver todas
+            </button>
+          )}
         </div>
 
-        <div className="space-y-2.5">
-          {analytics.playerRows.map((row, idx) => {
-            const pct = row.points > 0 ? Math.max(4, Math.round((row.points / maxPlayerPts) * 100)) : 0;
+        {analytics.timelineDates.length <= 1 ? (
+          <p className="text-xs text-[#9CA3AF] py-8 text-center">
+            Aún no hay puntos cargados en el período seleccionado para trazar la curva.
+          </p>
+        ) : (
+          <div className="w-full overflow-hidden">
+            <svg
+              viewBox={`0 0 ${chartW} ${chartH}`}
+              className="w-full h-auto block"
+              role="img"
+              aria-label="Gráfico de puntos acumulativos"
+            >
+              {/* Grilla horizontal y valores del eje Y */}
+              {yTicks.map((tick) => {
+                const y = toY(tick);
+                return (
+                  <g key={tick}>
+                    <line
+                      x1={padL}
+                      y1={y}
+                      x2={chartW - padR}
+                      y2={y}
+                      stroke="#262B36"
+                      strokeWidth="1"
+                    />
+                    <text
+                      x={padL - 8}
+                      y={y + 3.5}
+                      textAnchor="end"
+                      fill="#9CA3AF"
+                      fontSize="10"
+                      fontFamily="Plus Jakarta Sans, sans-serif"
+                    >
+                      {tick}
+                    </text>
+                  </g>
+                );
+              })}
+
+              {/* Eje vertical */}
+              <line
+                x1={padL}
+                y1={padT}
+                x2={padL}
+                y2={padT + plotH}
+                stroke="#3A4152"
+                strokeWidth="1.2"
+              />
+
+              {/* Etiquetas de mes en el eje X */}
+              {xTickIndices.map((t, i) => {
+                // Evitar solapamiento cuando hay muchos meses
+                if (xTickIndices.length > 7 && i % 2 === 1 && i !== xTickIndices.length - 1) {
+                  return null;
+                }
+                return (
+                  <text
+                    key={`${t.label}-${t.idx}`}
+                    x={toX(t.idx)}
+                    y={chartH - 6}
+                    textAnchor="middle"
+                    fill="#9CA3AF"
+                    fontSize="10"
+                    fontFamily="Plus Jakarta Sans, sans-serif"
+                  >
+                    {t.label}
+                  </text>
+                );
+              })}
+
+              {/* Líneas acumulativas por jugador o clan */}
+              {analytics.entities.map((entity) => {
+                const isDimmed =
+                  highlightedEntityId !== null && highlightedEntityId !== entity.id;
+                const isFocused = highlightedEntityId === entity.id;
+                const pointsAttr = entity.cumulativeSeries
+                  .map((val, idx) => `${toX(idx).toFixed(1)},${toY(val).toFixed(1)}`)
+                  .join(' ');
+                const lastIdx = entity.cumulativeSeries.length - 1;
+                const lastVal = entity.cumulativeSeries[lastIdx] ?? 0;
+
+                return (
+                  <g key={entity.id} opacity={isDimmed ? 0.16 : 1}>
+                    <polyline
+                      fill="none"
+                      stroke={entity.color}
+                      strokeWidth={isFocused ? 3.2 : 2.2}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      points={pointsAttr}
+                    />
+                    <circle
+                      cx={toX(lastIdx)}
+                      cy={toY(lastVal)}
+                      r={isFocused ? 4.2 : 3}
+                      fill={entity.color}
+                    />
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
+        )}
+
+        {/* Leyenda interactiva */}
+        <div className="flex flex-wrap gap-1.5 pt-1">
+          {analytics.entities.map((entity) => {
+            const active = highlightedEntityId === entity.id;
             return (
               <button
-                key={row.player.id}
+                key={entity.id}
                 type="button"
-                onClick={() => onSelectPlayer(row.player.id)}
-                className="w-full text-left group space-y-1"
+                onClick={() =>
+                  setHighlightedEntityId(active ? null : entity.id)
+                }
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] border transition-all ${
+                  active
+                    ? 'bg-[#0E1014] border-[#D4AF37] text-[#F4F4F2]'
+                    : 'bg-[#0E1014]/70 border-[#262B36] text-[#D1D5DB] hover:border-[#3A4152]'
+                }`}
               >
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-[11px] font-bold text-[#9CA3AF] w-5 tabular-nums">
-                      {idx + 1}°
-                    </span>
-                    <span className="font-semibold text-[#F4F4F2] group-hover:text-[#D4AF37] transition-colors truncate">
-                      {row.player.nickname}
-                    </span>
-                    {row.bonuses > 0 && (
-                      <span className="inline-flex items-center gap-0.5 text-[10px] text-[#D4AF37] font-bold tabular-nums">
-                        <LaurelIcon className="w-3 h-3" />
-                        {row.bonuses}
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-right shrink-0 tabular-nums">
-                    <span className="font-extrabold text-[#F4F4F2]">{row.points} pts</span>
-                    <span className="text-[10px] text-[#9CA3AF] ml-1.5">
-                      ({row.sessions} carg.)
-                    </span>
-                  </div>
-                </div>
-                <div className="h-2 rounded-full bg-[#0E1014] overflow-hidden border border-[#262B36]/80">
-                  <div
-                    className="h-full rounded-full transition-all duration-500"
-                    style={{
-                      width: `${pct}%`,
-                      backgroundColor: idx === 0 && row.points > 0 ? '#D4AF37' : row.accent,
-                    }}
-                  />
-                </div>
-                {(row.runKm > 0 || row.bikeKm > 0) && (
-                  <div className="flex gap-3 pl-7 text-[10px] text-[#9CA3AF] tabular-nums">
-                    {row.runKm > 0 && <span>Correr: {row.runKm} km</span>}
-                    {row.bikeKm > 0 && <span>Bici: {row.bikeKm} km</span>}
-                  </div>
-                )}
+                <span
+                  className="w-3 h-1 rounded-full shrink-0"
+                  style={{ backgroundColor: entity.color }}
+                />
+                <span className="font-semibold truncate max-w-[110px]">{entity.label}</span>
+                <span className="text-[10px] text-[#9CA3AF] tabular-nums">
+                  {entity.finalPoints}
+                </span>
               </button>
             );
           })}
         </div>
       </section>
 
-      {/* Evolución por mes seleccionado */}
-      {analytics.monthlySeries.length > 0 && (
-        <section className="odisea-card rounded-2xl p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
+      {/* Mapa de Calor: Constancia mes a mes */}
+      <section className="odisea-card rounded-2xl p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="flex items-center gap-1.5">
+            <Grid3X3 className="w-4 h-4 text-[#D4AF37]" />
             <h2 className="font-epic text-xs font-bold uppercase tracking-[0.14em] text-[#C9A45C]">
-              Puntos por Mes
+              Constancia Mes a Mes
             </h2>
-            {analytics.bestMonth && (
-              <span className="inline-flex items-center gap-1 text-[11px] text-[#D4AF37] font-semibold tabular-nums">
-                <Flame className="w-3.5 h-3.5" />
-                Pico: {analytics.bestMonth.short} ({analytics.bestMonth.points} pts)
-              </span>
-            )}
           </div>
 
-          <div
-            className="grid gap-1.5 items-end h-36 pt-3"
-            style={{
-              gridTemplateColumns: `repeat(${analytics.monthlySeries.length}, minmax(0, 1fr))`,
-            }}
-          >
-            {analytics.monthlySeries.map((m) => {
-              const heightPct =
-                m.points > 0 ? Math.max(8, Math.round((m.points / maxMonthPts) * 100)) : 3;
-              const isPeak = analytics.bestMonth?.month === m.month;
-              return (
-                <div key={m.month} className="flex flex-col items-center gap-1 h-full justify-end">
-                  <span className="text-[9px] font-bold text-[#9CA3AF] tabular-nums">
-                    {m.points > 0 ? m.points : ''}
-                  </span>
-                  <div className="w-full flex-1 flex items-end justify-center">
-                    <div
-                      className={`w-full max-w-[26px] rounded-t-md transition-all duration-500 ${
-                        isPeak
-                          ? 'bg-gradient-to-t from-[#C9A45C] to-[#F2D16B]'
-                          : m.points > 0
-                            ? 'bg-gradient-to-t from-[#1E3A5F] to-[#3B82F6]'
-                            : 'bg-[#262B36]/50'
-                      }`}
-                      style={{ height: `${heightPct}%` }}
-                    />
-                  </div>
-                  <span className="text-[9px] font-semibold text-[#9CA3AF]">{m.short}</span>
-                </div>
-              );
-            })}
+          <div className="inline-flex p-0.5 rounded-lg bg-[#0E1014] border border-[#262B36]">
+            <button
+              type="button"
+              onClick={() => setHeatmapMetric('cargas')}
+              className={`px-2.5 py-1 rounded-md text-[10px] font-semibold transition-colors ${
+                heatmapMetric === 'cargas'
+                  ? 'bg-[#171A21] text-[#D4AF37]'
+                  : 'text-[#9CA3AF] hover:text-[#F4F4F2]'
+              }`}
+            >
+              Cargas
+            </button>
+            <button
+              type="button"
+              onClick={() => setHeatmapMetric('puntos')}
+              className={`px-2.5 py-1 rounded-md text-[10px] font-semibold transition-colors ${
+                heatmapMetric === 'puntos'
+                  ? 'bg-[#171A21] text-[#D4AF37]'
+                  : 'text-[#9CA3AF] hover:text-[#F4F4F2]'
+              }`}
+            >
+              Puntos
+            </button>
           </div>
-        </section>
-      )}
+        </div>
+
+        <div className="overflow-x-auto -mx-1 px-1">
+          <table className="w-full border-separate border-spacing-1 text-[11px] tabular-nums">
+            <thead>
+              <tr>
+                <th className="sticky left-0 z-10 bg-[#171A21] text-left px-2 py-1.5 font-semibold text-[#9CA3AF] rounded-md">
+                  {scope === 'jugadores' ? 'Jugador' : 'Clan'}
+                </th>
+                {analytics.activeMonthsList.map((m) => (
+                  <th
+                    key={m.month}
+                    className="px-2 py-1.5 text-center font-semibold text-[#9CA3AF] min-w-[40px]"
+                  >
+                    {m.short}
+                  </th>
+                ))}
+                <th className="px-2 py-1.5 text-center font-bold text-[#D4AF37] min-w-[44px]">
+                  Tot.
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {analytics.entities.map((entity) => {
+                const rowTotal =
+                  heatmapMetric === 'cargas' ? entity.totalCount : entity.totalPoints;
+                return (
+                  <tr key={entity.id}>
+                    <td className="sticky left-0 z-10 bg-[#171A21] pr-1.5">
+                      {entity.isPlayer ? (
+                        <button
+                          type="button"
+                          onClick={() => onSelectPlayer(entity.id)}
+                          className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-md bg-[#0E1014] border border-[#262B36] hover:border-[#C9A45C] text-left transition-colors"
+                        >
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: entity.color }}
+                          />
+                          <span className="font-semibold text-[#F4F4F2] truncate max-w-[82px]">
+                            {entity.label}
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-md bg-[#0E1014] border border-[#262B36]">
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: entity.color }}
+                          />
+                          <span className="font-semibold text-[#F4F4F2] truncate max-w-[96px]">
+                            {entity.label}
+                          </span>
+                        </div>
+                      )}
+                    </td>
+
+                    {analytics.activeMonthsList.map((m) => {
+                      const val =
+                        heatmapMetric === 'cargas'
+                          ? (entity.monthlyCounts[m.month] ?? 0)
+                          : (entity.monthlyPoints[m.month] ?? 0);
+                      const cell = getHeatmapCellStyle(val, analytics.heatmapMax);
+                      return (
+                        <td
+                          key={m.month}
+                          className="text-center font-bold py-1.5 px-1 rounded-md border border-white/5"
+                          style={{ backgroundColor: cell.bg, color: cell.text }}
+                        >
+                          {val}
+                        </td>
+                      );
+                    })}
+
+                    <td className="text-center font-extrabold py-1.5 px-1.5 rounded-md bg-[#0E1014] border border-[#262B36] text-[#F4F4F2]">
+                      {rowTotal}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Leyenda cromática */}
+        <div className="flex items-center justify-end gap-3 text-[10px] text-[#9CA3AF]">
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2.5 h-2.5 rounded-sm bg-[#C2413B]/45" />
+            Baja
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2.5 h-2.5 rounded-sm bg-amber-500/40" />
+            Media
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500/45" />
+            Alta
+          </span>
+        </div>
+      </section>
 
       {/* Desglose por disciplina */}
       <section className="odisea-card rounded-2xl p-4 space-y-2.5">

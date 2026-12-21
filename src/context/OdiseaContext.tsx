@@ -84,6 +84,7 @@ interface OdiseaContextValue {
   addActivity: (activity: Omit<Activity, 'id' | 'created_at'>) => Promise<void>;
   updateActivity: (activity: Activity) => Promise<void>;
   deleteActivity: (activityId: string) => Promise<void>;
+  toggleReaction: (activityId: string, emoji: string) => Promise<void>;
   awardMonthlyBonus: (month: number, playerId: string) => Promise<void>;
   revokeMonthlyBonus: (month: number) => Promise<void>;
   updatePlayer: (player: Player) => Promise<void>;
@@ -441,12 +442,60 @@ export const OdiseaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
           ? {
               ...prev,
               activities: prev.activities.filter((a) => a.id !== activityId),
+              reactions: prev.reactions.filter((r) => r.activity_id !== activityId),
             }
           : prev
       );
       showToast('Registro eliminado', 'info');
     },
     [repository, showToast]
+  );
+
+  const toggleReaction = useCallback(
+    async (activityId: string, emoji: string) => {
+      const playerId = currentPlayerIdRef.current;
+      if (!playerId) {
+        showToast('Ingresá con tu perfil para reaccionar', 'info');
+        return;
+      }
+      const cleanEmoji = emoji.trim();
+      if (!cleanEmoji) return;
+
+      const reactionId = `${activityId}__${playerId}__${cleanEmoji}`;
+      const existing = stateRef.current?.reactions.find((r) => r.id === reactionId);
+
+      if (existing) {
+        // Optimistic UI
+        setState((prev) =>
+          prev
+            ? { ...prev, reactions: prev.reactions.filter((r) => r.id !== reactionId) }
+            : prev
+        );
+        try {
+          await repository.removeReaction(reactionId);
+        } catch {
+          void reloadState();
+        }
+      } else {
+        const created = {
+          id: reactionId,
+          activity_id: activityId,
+          player_id: playerId,
+          emoji: cleanEmoji,
+          created_at: new Date().toISOString(),
+        };
+        setState((prev) =>
+          prev ? { ...prev, reactions: [...prev.reactions, created] } : prev
+        );
+        try {
+          await repository.addReaction(created);
+        } catch {
+          showToast('Creá la tabla activity_reactions en Supabase para guardar reacciones', 'error');
+          void reloadState();
+        }
+      }
+    },
+    [repository, reloadState, showToast]
   );
 
   const awardMonthlyBonus = useCallback(
@@ -564,6 +613,7 @@ export const OdiseaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     addActivity,
     updateActivity,
     deleteActivity,
+    toggleReaction,
     awardMonthlyBonus,
     revokeMonthlyBonus,
     updatePlayer,

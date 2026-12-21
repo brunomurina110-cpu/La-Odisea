@@ -605,10 +605,32 @@ function buildSeedActivitiesAndBonuses(): {
 
 export function createSeedState(): OdiseaState {
   const { activities, monthly_bonuses } = buildSeedActivitiesAndBonuses();
+  const sampleReactions = activities.slice(0, 3).flatMap((act, idx) => [
+    {
+      id: `${act.id}__p-mateo__🔥`,
+      activity_id: act.id,
+      player_id: 'p-mateo',
+      emoji: '🔥',
+      created_at: act.created_at,
+    },
+    ...(idx === 0
+      ? [
+          {
+            id: `${act.id}__p-santi__👏`,
+            activity_id: act.id,
+            player_id: 'p-santi',
+            emoji: '👏',
+            created_at: act.created_at,
+          },
+        ]
+      : []),
+  ]);
+
   return {
     teams: SEED_TEAMS.map((t) => ({ ...t })),
     players: SEED_PLAYERS.map((p) => ({ ...p })),
     activities,
+    reactions: sampleReactions,
     monthly_bonuses,
     season: {
       year: DEMO_SEASON_YEAR,

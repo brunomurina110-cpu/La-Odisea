@@ -1,7 +1,7 @@
 {
   "name": "LA ODISEA — Competencia Deportiva",
   "short_name": "LA ODISEA",
-  "description": "Competencia deportiva anual entre amigos. Liga Individual, Torneo de Constructores y Bonus Mensuales.",
+  "description": "Competencia deportiva anual entre amigos. Liga General, Torneo de Clanes y Bonus Mensuales.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

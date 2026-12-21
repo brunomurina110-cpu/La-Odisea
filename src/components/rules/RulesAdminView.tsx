@@ -259,12 +259,9 @@ export const RulesDocument: React.FC = () => (
       <h2 className="font-epic text-sm font-bold text-[#D4AF37]">1. Duración y Formato</h2>
       <p className="text-xs text-[#F4F4F2]/85 leading-relaxed">
         <strong>LA ODISEA</strong> se disputa durante <strong>11 meses exactos</strong>: del{' '}
-        <strong>1 de enero al 30 de noviembre</strong>. Diciembre queda excluido del cómputo oficial
-        (habilitado en 2026 solo para pruebas previas al inicio 2027). Compiten{' '}
+        <strong>1 de enero al 30 de noviembre</strong>. Compiten{' '}
         <strong>9 participantes en la Liga General</strong> y{' '}
-        <strong>8 participantes en Constructores</strong> (4 parejas de 2 integrantes). Cada carga
-        toma automáticamente la fecha actual y archiva la foto comprobante en Google Drive para el
-        Feed diario.
+        <strong>8 participantes en Clanes</strong> (4 parejas de 2 integrantes).
       </p>
     </section>
 
@@ -282,7 +279,7 @@ export const RulesDocument: React.FC = () => (
         </div>
         <div className="py-2.5 space-y-1">
           <div className="flex items-center justify-between">
-            <span className="font-semibold text-[#F4F4F2]">Correr (por tramo, no acumulativo)</span>
+            <span className="font-semibold text-[#F4F4F2]">Correr</span>
             <span className="text-[10px] text-[#9CA3AF]">Mín. 6 km</span>
           </div>
           <div className="grid grid-cols-2 gap-1.5 pt-1 text-[11px] tabular-nums">
@@ -303,14 +300,14 @@ export const RulesDocument: React.FC = () => (
               <span className="text-[#F4F4F2] font-semibold">7 pts</span>
             </div>
             <div className="col-span-2 rounded-lg bg-[#D4AF37]/12 border border-[#D4AF37]/35 px-2.5 py-1.5 flex justify-between">
-              <span className="text-[#F5DFA0] font-semibold">≥ 15 km (Fondo épico)</span>
+              <span className="text-[#F5DFA0] font-semibold">≥ 15 km</span>
               <span className="text-[#D4AF37] font-extrabold">20 pts</span>
             </div>
           </div>
         </div>
         <div className="py-2.5 space-y-1">
           <div className="flex items-center justify-between">
-            <span className="font-semibold text-[#F4F4F2]">Bici (por tramo)</span>
+            <span className="font-semibold text-[#F4F4F2]">Bici</span>
             <span className="text-[10px] text-[#9CA3AF]">Mín. 14 km</span>
           </div>
           <div className="grid grid-cols-3 gap-1.5 pt-1 text-[11px] tabular-nums">
@@ -330,7 +327,7 @@ export const RulesDocument: React.FC = () => (
         </div>
         <div className="py-2 flex items-center justify-between gap-3">
           <div>
-            <span className="font-semibold text-[#F4F4F2]">Desafío (solo Panel Admin)</span>
+            <span className="font-semibold text-[#F4F4F2]">Desafío</span>
             <p className="text-[11px] text-[#9CA3AF]">
               Por su alto impacto, únicamente el administrador registra desafíos cumplidos o fallados.
             </p>
@@ -370,7 +367,7 @@ export const RulesDocument: React.FC = () => (
           <TrophyBadgeIcon className="w-4 h-4 text-[#D4AF37] shrink-0" />
           <div>
             <strong className="text-[#F5DFA0]">1° Individual:</strong>{' '}
-            <span className="text-[#F4F4F2]/90">Trofeo (a armar) + Medalla de Oro.</span>
+            <span className="text-[#F4F4F2]/90">Trofeo + Medalla de Oro.</span>
           </div>
         </div>
         <div className="rounded-xl bg-[#C0C6CE]/10 border border-[#C0C6CE]/30 p-3 flex items-center gap-2.5">
@@ -383,21 +380,21 @@ export const RulesDocument: React.FC = () => (
         <div className="rounded-xl bg-[#D4AF37]/10 border border-[#D4AF37]/35 p-3 flex items-center gap-2.5">
           <LaurelIcon className="w-4 h-4 text-[#D4AF37] shrink-0" />
           <div>
-            <strong className="text-[#F5DFA0]">1° Constructores:</strong>{' '}
+            <strong className="text-[#F5DFA0]">1° Clanes:</strong>{' '}
             <span className="text-[#F4F4F2]/90">2 camisetas personalizadas.</span>
           </div>
         </div>
         <div className="rounded-xl bg-[#C2413B]/15 border border-[#C2413B]/45 p-3 flex items-center gap-2.5">
           <GrillFireIcon className="w-4 h-4 text-[#EF645E] shrink-0" />
           <div>
-            <strong className="text-[#FCA5A5]">8° Individual (Zona de Asado):</strong>{' '}
+            <strong className="text-[#FCA5A5]">Último Individual:</strong>{' '}
             <span className="text-[#F4F4F2]/90">Entra en la división del pago del asado.</span>
           </div>
         </div>
         <div className="rounded-xl bg-[#C2413B]/18 border border-[#C2413B]/55 p-3 flex items-center gap-2.5">
           <GrillFireIcon className="w-4 h-4 text-[#EF645E] shrink-0" />
           <div>
-            <strong className="text-[#FCA5A5]">4° Constructores (Zona de Asado + After):</strong>{' '}
+            <strong className="text-[#FCA5A5]">4° Clanes:</strong>{' '}
             <span className="text-[#F4F4F2]/90">La pareja última paga el asado + after.</span>
           </div>
         </div>
@@ -767,7 +764,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
         <div className="flex items-center gap-2">
           <Users className="w-4 h-4 text-[#C9A45C]" />
           <h3 className="font-epic text-xs font-bold uppercase tracking-[0.14em] text-[#C9A45C]">
-            Equipos de Constructores (4 Parejas)
+            Clanes (4 Parejas)
           </h3>
         </div>
 

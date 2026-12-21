@@ -41,6 +41,14 @@ export interface Activity {
   created_at: string;
 }
 
+export interface ActivityReaction {
+  id: string;
+  activity_id: string;
+  player_id: string;
+  emoji: string;
+  created_at: string;
+}
+
 export interface MonthlyBonus {
   id: string;
   /** 1 = Enero ... 11 = Noviembre */
@@ -68,6 +76,7 @@ export interface OdiseaState {
   teams: Team[];
   players: Player[];
   activities: Activity[];
+  reactions: ActivityReaction[];
   monthly_bonuses: MonthlyBonus[];
   season: SeasonConfig;
 }

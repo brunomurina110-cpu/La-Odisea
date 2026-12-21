@@ -4,8 +4,8 @@ import {
   Calendar,
   Camera,
   CheckCircle2,
-  CloudUpload,
   FolderOpen,
+  ImagePlus,
   Loader2,
   Lock,
   Sparkles,
@@ -510,8 +510,20 @@ export const LogActivityView: React.FC<LogActivityViewProps> = ({
               alt="Vista previa de tu publicación"
             />
             <div className="absolute top-3 right-3 z-20 flex gap-1.5">
-              <label className="px-2.5 py-1.5 rounded-lg bg-[#0E1014]/85 backdrop-blur-md border border-[#262B36] text-[11px] font-semibold text-[#F4F4F2] cursor-pointer hover:border-[#C9A45C]">
-                Cambiar
+              <label className="px-2.5 py-1.5 rounded-lg bg-[#0E1014]/85 backdrop-blur-md border border-[#262B36] text-[11px] font-semibold text-[#F4F4F2] cursor-pointer hover:border-[#C9A45C] inline-flex items-center gap-1">
+                <Camera className="w-3.5 h-3.5 text-[#D4AF37]" />
+                Cámara
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={(e) => void handlePhotoSelect(e)}
+                  className="hidden"
+                />
+              </label>
+              <label className="px-2.5 py-1.5 rounded-lg bg-[#0E1014]/85 backdrop-blur-md border border-[#262B36] text-[11px] font-semibold text-[#F4F4F2] cursor-pointer hover:border-[#C9A45C] inline-flex items-center gap-1">
+                <ImagePlus className="w-3.5 h-3.5 text-[#C9A45C]" />
+                Galería
                 <input
                   type="file"
                   accept="image/*"
@@ -533,25 +545,40 @@ export const LogActivityView: React.FC<LogActivityViewProps> = ({
             </div>
           </div>
         ) : (
-          <label className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#C9A45C]/55 hover:border-[#D4AF37] bg-[#0E1014]/70 py-7 px-4 cursor-pointer transition-colors text-center">
-            <span className="w-11 h-11 rounded-full bg-[#C9A45C]/14 border border-[#C9A45C]/40 flex items-center justify-center text-[#D4AF37]">
-              <CloudUpload className="w-5 h-5" />
-            </span>
-            <div>
-              <p className="text-xs font-semibold text-[#F4F4F2]">
-                Subí tu foto para poder registrar (obligatorio)
-              </p>
-              <p className="text-[11px] text-[#9CA3AF] mt-0.5">
-                Se archiva en Drive/{destinationFolderLabel} y se publica en el Feed
-              </p>
-            </div>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(e) => void handlePhotoSelect(e)}
-              className="hidden"
-            />
-          </label>
+          <div className="grid grid-cols-2 gap-2.5">
+            <label className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#D4AF37]/60 hover:border-[#D4AF37] bg-[#0E1014]/75 py-6 px-3 cursor-pointer transition-colors text-center active:scale-[0.98]">
+              <span className="w-11 h-11 rounded-full bg-[#D4AF37]/16 border border-[#D4AF37]/45 flex items-center justify-center text-[#D4AF37]">
+                <Camera className="w-5 h-5" />
+              </span>
+              <div>
+                <p className="text-xs font-bold text-[#F4F4F2]">Sacar foto</p>
+                <p className="text-[10px] text-[#9CA3AF] mt-0.5">Abrir cámara ahora</p>
+              </div>
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                onChange={(e) => void handlePhotoSelect(e)}
+                className="hidden"
+              />
+            </label>
+
+            <label className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#3A4152] hover:border-[#C9A45C] bg-[#0E1014]/75 py-6 px-3 cursor-pointer transition-colors text-center active:scale-[0.98]">
+              <span className="w-11 h-11 rounded-full bg-[#1E3A5F]/45 border border-[#3B82F6]/45 flex items-center justify-center text-[#60A5FA]">
+                <ImagePlus className="w-5 h-5" />
+              </span>
+              <div>
+                <p className="text-xs font-bold text-[#F4F4F2]">Subir foto</p>
+                <p className="text-[10px] text-[#9CA3AF] mt-0.5">Elegir de la galería</p>
+              </div>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => void handlePhotoSelect(e)}
+                className="hidden"
+              />
+            </label>
+          </div>
         )}
 
         <div className="flex items-center justify-between text-[10px] text-[#9CA3AF]">

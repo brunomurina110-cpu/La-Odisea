@@ -148,6 +148,29 @@ DROP POLICY IF EXISTS "Public write push_subscriptions" ON public.push_subscript
 CREATE POLICY "Public read push_subscriptions" ON public.push_subscriptions FOR SELECT USING (true);
 CREATE POLICY "Public write push_subscriptions" ON public.push_subscriptions FOR ALL USING (true) WITH CHECK (true);
 
+-- 7. Reacciones con emojis en las fotos del Feed
+CREATE TABLE IF NOT EXISTS public.activity_reactions (
+  id TEXT PRIMARY KEY,
+  activity_id TEXT NOT NULL REFERENCES public.activities(id) ON DELETE CASCADE,
+  player_id TEXT NOT NULL REFERENCES public.players(id) ON DELETE CASCADE,
+  emoji TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (activity_id, player_id, emoji)
+);
+
+CREATE INDEX IF NOT EXISTS idx_activity_reactions_activity ON public.activity_reactions (activity_id);
+
+DO $$
+BEGIN
+  BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.activity_reactions; EXCEPTION WHEN duplicate_object THEN NULL; END;
+END $$;
+
+ALTER TABLE public.activity_reactions ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public read activity_reactions" ON public.activity_reactions;
+DROP POLICY IF EXISTS "Public write activity_reactions" ON public.activity_reactions;
+CREATE POLICY "Public read activity_reactions" ON public.activity_reactions FOR SELECT USING (true);
+CREATE POLICY "Public write activity_reactions" ON public.activity_reactions FOR ALL USING (true) WITH CHECK (true);
+
 -- ============================================================================
 -- 7. Datos iniciales obligatorios (4 equipos, 9 jugadores y config limpia)
 --    Arranca en 0 puntos reales; luego podés editar nombres, parejas y PINs

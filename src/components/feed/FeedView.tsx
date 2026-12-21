@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ExternalLink, Filter, Trash2 } from 'lucide-react';
+import { ExternalLink, Filter, SmilePlus, Trash2 } from 'lucide-react';
 import { getDriveFolderNameById } from '../../config/driveFolders';
 import { useOdisea } from '../../context/OdiseaContext';
 import {
@@ -7,7 +7,7 @@ import {
   formatDisplayDate,
   isValidCompetitionDate,
 } from '../../engine/scoring';
-import type { ActivityType } from '../../types/odisea';
+import type { ActivityReaction, ActivityType } from '../../types/odisea';
 import { ActivityTypeIcon } from '../icons/OdiseaIcons';
 import { ActivityPhotoCard } from './ActivityPhotoCard';
 
@@ -16,6 +16,8 @@ interface FeedViewProps {
 }
 
 const MAX_FEED_PHOTOS = 20;
+
+const QUICK_EMOJIS = ['🔥', '💪', '👏', '🏆', '⚡', '😂', '❤️', '🫡', '💀', '🥩'];
 
 const FILTER_TYPES: Array<{ id: ActivityType | 'all'; label: string }> = [
   { id: 'all', label: 'Todas' },
@@ -36,13 +38,27 @@ function isRenderableImage(url: string | null | undefined): boolean {
   );
 }
 
+/** Extrae el primer grafema/emoji si alguien escribe desde el teclado nativo de emojis del celular */
+function extractSingleEmoji(input: string): string {
+  const trimmed = input.trim();
+  if (!trimmed) return '';
+  if (typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+    const seg = new Intl.Segmenter('es', { granularity: 'grapheme' });
+    const first = seg.segment(trimmed)[Symbol.iterator]().next();
+    return first.done ? '' : first.value.segment;
+  }
+  return Array.from(trimmed)[0] ?? '';
+}
+
 export const FeedView: React.FC<FeedViewProps> = ({ onSelectPlayer }) => {
-  const { state, currentPlayer, isAdminUnlocked, deleteActivity } = useOdisea();
+  const { state, currentPlayer, isAdminUnlocked, deleteActivity, toggleReaction } = useOdisea();
   const [playerFilter, setPlayerFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<ActivityType | 'all'>('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [pickerActivityId, setPickerActivityId] = useState<string | null>(null);
+  const [detailsActivityId, setDetailsActivityId] = useState<string | null>(null);
+  const [customEmojiInput, setCustomEmojiInput] = useState('');
 
-  // Muestra las últimas 20 fotos de todos los días (salvo si se filtra explícitamente "Desafío")
   const feedItems = useMemo(() => {
     if (!state) return [];
     const showingChallengesOnly = typeFilter === 'desafio';
@@ -58,6 +74,17 @@ export const FeedView: React.FC<FeedViewProps> = ({ onSelectPlayer }) => {
       .slice(0, MAX_FEED_PHOTOS);
   }, [state, playerFilter, typeFilter]);
 
+  const reactionsByActivity = useMemo(() => {
+    const map = new Map<string, ActivityReaction[]>();
+    if (!state) return map;
+    for (const r of state.reactions) {
+      const list = map.get(r.activity_id) ?? [];
+      list.push(r);
+      map.set(r.activity_id, list);
+    }
+    return map;
+  }, [state]);
+
   if (!state) return null;
 
   const playerMap = new Map(state.players.map((p) => [p.id, p]));
@@ -66,15 +93,8 @@ export const FeedView: React.FC<FeedViewProps> = ({ onSelectPlayer }) => {
   return (
     <div className="space-y-4 animate-fade-up">
       {/* Encabezado */}
-      <div className="flex items-center justify-between gap-2">
-        <div>
-          <h1 className="font-epic text-lg font-bold text-[#F4F4F2]">Feed</h1>
-          <p className="text-xs text-[#9CA3AF]">
-            {typeFilter === 'desafio'
-              ? `Últimos ${feedItems.length} desafíos`
-              : `Últimas ${feedItems.length} fotos (máx. ${MAX_FEED_PHOTOS})`}
-          </p>
-        </div>
+      <div>
+        <h1 className="font-epic text-lg font-bold text-[#F4F4F2]">Feed</h1>
       </div>
 
       {/* Filtros por jugador y tipo */}
@@ -117,7 +137,7 @@ export const FeedView: React.FC<FeedViewProps> = ({ onSelectPlayer }) => {
         </div>
       </div>
 
-      {/* Stream estilo Instagram (máximo 20 últimas fotos · no expandible, solo ampliar en Drive) */}
+      {/* Stream de fotos */}
       {feedItems.length === 0 ? (
         <div className="odisea-card rounded-2xl p-8 text-center">
           <p className="text-sm font-semibold text-[#F4F4F2]">
@@ -148,6 +168,20 @@ export const FeedView: React.FC<FeedViewProps> = ({ onSelectPlayer }) => {
                   : ' · Fallado'
                 : ''
             }`;
+
+            // Agrupar reacciones por emoji
+            const actReactions = reactionsByActivity.get(act.id) ?? [];
+            const groupedMap = new Map<string, ActivityReaction[]>();
+            for (const r of actReactions) {
+              const arr = groupedMap.get(r.emoji) ?? [];
+              arr.push(r);
+              groupedMap.set(r.emoji, arr);
+            }
+            const reactionGroups = Array.from(groupedMap.entries()).sort(
+              (a, b) => b[1].length - a[1].length
+            );
+            const pickerOpen = pickerActivityId === act.id;
+            const detailsOpen = detailsActivityId === act.id;
 
             return (
               <article
@@ -199,7 +233,7 @@ export const FeedView: React.FC<FeedViewProps> = ({ onSelectPlayer }) => {
                   </span>
                 </div>
 
-                {/* Foto estática (sin expandir modal; para verla ampliada usar "Ver en Drive") */}
+                {/* Foto estática (sin expandir modal; para ampliar usar "Ver en Drive") */}
                 {hasInlinePhoto && act.proof_url && (
                   <div className="border-y border-[#262B36]/80 overflow-hidden">
                     <ActivityPhotoCard
@@ -215,8 +249,134 @@ export const FeedView: React.FC<FeedViewProps> = ({ onSelectPlayer }) => {
                   </div>
                 )}
 
-                {/* Pie del post (solo eliminar, sin botón editar) */}
-                <div className="px-3.5 py-3 flex items-center justify-between gap-3">
+                {/* Barra de reacciones con emojis nativos */}
+                <div className="px-3.5 pt-2.5 pb-1 space-y-2">
+                  <div className="flex items-center flex-wrap gap-1.5">
+                    {reactionGroups.map(([emoji, items]) => {
+                      const reactedByMe =
+                        currentPlayer !== null &&
+                        items.some((i) => i.player_id === currentPlayer.id);
+                      return (
+                        <button
+                          key={emoji}
+                          type="button"
+                          onClick={() => void toggleReaction(act.id, emoji)}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold tabular-nums border transition-all active:scale-95 ${
+                            reactedByMe
+                              ? 'bg-[#D4AF37]/18 border-[#D4AF37]/70 text-[#F5DFA0]'
+                              : 'bg-[#0E1014] border-[#262B36] text-[#F4F4F2] hover:border-[#3A4152]'
+                          }`}
+                        >
+                          <span className="text-sm leading-none">{emoji}</span>
+                          <span>{items.length}</span>
+                        </button>
+                      );
+                    })}
+
+                    {/* Botón para agregar reacción */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPickerActivityId(pickerOpen ? null : act.id);
+                        setCustomEmojiInput('');
+                      }}
+                      aria-label="Reaccionar con emoji"
+                      title="Reaccionar"
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs border transition-colors ${
+                        pickerOpen
+                          ? 'bg-[#D4AF37]/16 border-[#D4AF37] text-[#F5DFA0]'
+                          : 'bg-[#0E1014] border-[#262B36] text-[#9CA3AF] hover:text-[#F4F4F2] hover:border-[#C9A45C]/50'
+                      }`}
+                    >
+                      <SmilePlus className="w-3.5 h-3.5" />
+                      {actReactions.length === 0 && (
+                        <span className="text-[11px] font-medium">Reaccionar</span>
+                      )}
+                    </button>
+
+                    {/* Botón para ver quién reaccionó */}
+                    {actReactions.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDetailsActivityId(detailsOpen ? null : act.id)
+                        }
+                        className="ml-auto text-[11px] font-medium text-[#9CA3AF] hover:text-[#D4AF37] transition-colors"
+                      >
+                        {detailsOpen
+                          ? 'Ocultar'
+                          : `Ver quién (${actReactions.length})`}
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Selector de emojis rápidos + teclado nativo del celular */}
+                  {pickerOpen && (
+                    <div className="rounded-xl bg-[#0E1014] border border-[#262B36] p-2.5 space-y-2 animate-fade-up">
+                      <div className="flex flex-wrap gap-1.5">
+                        {QUICK_EMOJIS.map((em) => (
+                          <button
+                            key={em}
+                            type="button"
+                            onClick={() => {
+                              void toggleReaction(act.id, em);
+                              setPickerActivityId(null);
+                            }}
+                            className="w-8 h-8 rounded-lg bg-[#171A21] hover:bg-[#262B36] flex items-center justify-center text-base transition-transform active:scale-90"
+                          >
+                            {em}
+                          </button>
+                        ))}
+                      </div>
+                      <form
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const single = extractSingleEmoji(customEmojiInput);
+                          if (single) {
+                            void toggleReaction(act.id, single);
+                            setCustomEmojiInput('');
+                            setPickerActivityId(null);
+                          }
+                        }}
+                        className="flex gap-1.5"
+                      >
+                        <input
+                          type="text"
+                          placeholder="Otro emoji del teclado..."
+                          value={customEmojiInput}
+                          onChange={(e) => setCustomEmojiInput(e.target.value)}
+                          className="flex-1 rounded-lg bg-[#171A21] border border-[#262B36] px-2.5 py-1.5 text-xs text-[#F4F4F2] placeholder:text-[#9CA3AF]/60 focus:outline-none focus:border-[#C9A45C]"
+                        />
+                        <button
+                          type="submit"
+                          className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-[#0E1014] text-xs font-bold"
+                        >
+                          Enviar
+                        </button>
+                      </form>
+                    </div>
+                  )}
+
+                  {/* Detalle de quién puso cada emoji */}
+                  {detailsOpen && reactionGroups.length > 0 && (
+                    <div className="rounded-xl bg-[#0E1014] border border-[#262B36] p-2.5 space-y-1.5 animate-fade-up">
+                      {reactionGroups.map(([emoji, items]) => {
+                        const names = items
+                          .map((i) => playerMap.get(i.player_id)?.nickname ?? 'Jugador')
+                          .join(', ');
+                        return (
+                          <div key={emoji} className="flex items-start gap-2 text-xs">
+                            <span className="text-sm leading-5 shrink-0">{emoji}</span>
+                            <span className="text-[#F4F4F2]/90 leading-5">{names}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Pie del post (actividad + link Drive + eliminar) */}
+                <div className="px-3.5 py-2.5 flex items-center justify-between gap-3">
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0E1014] border border-[#262B36] text-xs font-semibold text-[#F4F4F2]">

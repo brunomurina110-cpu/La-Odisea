@@ -149,18 +149,17 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
           }`}
         >
           <Users className="w-3.5 h-3.5" />
-          Constructores
+          Clanes
         </button>
       </div>
 
       {/* Tabla activa */}
       {leagueTab === 'individual' ? (
         <section className="space-y-2.5" aria-label="Tabla Liga Individual">
-          <div className="flex items-center justify-between px-1">
+          <div className="px-1">
             <h2 className="font-epic text-xs font-semibold uppercase tracking-[0.16em] text-[#9CA3AF]">
-              Clasificación General · {individualStandings.length} Atletas
+              Clasificación General
             </h2>
-            <span className="text-[11px] text-[#9CA3AF]">Tocá un jugador para ver perfil</span>
           </div>
 
           {individualStandings.map((row) => (
@@ -172,12 +171,11 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
           ))}
         </section>
       ) : (
-        <section className="space-y-3" aria-label="Tabla Torneo de Constructores">
-          <div className="flex items-center justify-between px-1">
+        <section className="space-y-3" aria-label="Tabla Torneo de Clanes">
+          <div className="px-1">
             <h2 className="font-epic text-xs font-semibold uppercase tracking-[0.16em] text-[#9CA3AF]">
-              Torneo de Constructores · {constructorStandings.length} Parejas
+              Torneo de Clanes
             </h2>
-            <span className="text-[11px] text-[#9CA3AF]">Suma exacta + bonos</span>
           </div>
 
           {constructorStandings.map((teamRow) => (
@@ -378,10 +376,6 @@ const ConstructorCard: React.FC<{
                 {row.team.name}
               </h3>
             </div>
-            <p className="text-[11px] text-[#9CA3AF] mt-0.5 tabular-nums">
-              {row.activityPoints} pts actividad
-              {row.bonusPoints > 0 ? ` + ${row.bonusPoints} pts bonos` : ''}
-            </p>
           </div>
         </div>
 
