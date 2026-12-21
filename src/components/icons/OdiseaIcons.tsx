@@ -30,41 +30,13 @@ export const LaurelIcon: React.FC<IconProps> = ({ className = 'w-5 h-5' }) => (
   </svg>
 );
 
-/** Emblema de marca LA ODISEA (corona de laurel + tridente/lanza minimalista) */
+/** Emblema oficial de marca LA ODISEA (casco espartano obsidiana y oro) */
 export const OdiseaEmblem: React.FC<IconProps> = ({ className = 'w-8 h-8' }) => (
-  <svg viewBox="0 0 40 40" fill="none" className={className} aria-hidden="true">
-    <rect
-      x="1.5"
-      y="1.5"
-      width="37"
-      height="37"
-      rx="10"
-      fill="#171A21"
-      stroke="#C9A45C"
-      strokeOpacity="0.45"
-      strokeWidth="1.2"
-    />
-    <path
-      d="M14.2 29.8C9.8 27.2 7.5 22.8 7.5 18C7.5 13.7 9.6 10.3 13 8.2"
-      stroke="#D4AF37"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-    />
-    <path
-      d="M25.8 29.8C30.2 27.2 32.5 22.8 32.5 18C32.5 13.7 30.4 10.3 27 8.2"
-      stroke="#D4AF37"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-    />
-    <path d="M10.2 12.6C12.2 12.6 13.4 13.8 13.8 15.6" stroke="#C9A45C" strokeWidth="1.5" strokeLinecap="round" />
-    <path d="M8.4 18.2C10.6 18 12.2 19.1 12.9 21" stroke="#C9A45C" strokeWidth="1.5" strokeLinecap="round" />
-    <path d="M10.1 24C12.1 23.2 13.8 24 14.9 25.8" stroke="#C9A45C" strokeWidth="1.5" strokeLinecap="round" />
-    <path d="M29.8 12.6C27.8 12.6 26.6 13.8 26.2 15.6" stroke="#C9A45C" strokeWidth="1.5" strokeLinecap="round" />
-    <path d="M31.6 18.2C29.4 18 27.8 19.1 27.1 21" stroke="#C9A45C" strokeWidth="1.5" strokeLinecap="round" />
-    <path d="M29.9 24C27.9 23.2 26.2 24 25.1 25.8" stroke="#C9A45C" strokeWidth="1.5" strokeLinecap="round" />
-    <circle cx="20" cy="18.5" r="4.2" stroke="#F4F4F2" strokeWidth="1.7" />
-    <path d="M16 30.8L20 28.4L24 30.8" stroke="#D4AF37" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-  </svg>
+  <img
+    src={`${import.meta.env.BASE_URL}icons/icon-192.png`}
+    alt="LA ODISEA"
+    className={`${className} rounded-xl object-cover border border-[#C9A45C]/45 bg-[#0E1014]`}
+  />
 );
 
 export const ActivityTypeIcon: React.FC<{ type: ActivityType; className?: string }> = ({
