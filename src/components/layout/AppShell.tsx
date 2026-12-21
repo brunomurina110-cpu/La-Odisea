@@ -9,9 +9,7 @@ import {
   Download,
   LogOut,
   Plus,
-  RefreshCw,
   ScrollText,
-  Send,
   ShieldCheck,
   Trophy,
   User,
@@ -52,9 +50,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     unreadNotificationsCount,
     notificationPermission,
     pushStatus,
-    pushStatusDetail,
     enableBrowserNotifications,
-    sendDeviceTestPush,
     markAllNotificationsRead,
   } = useOdisea();
 
@@ -283,7 +279,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 </div>
               </div>
 
-              {/* Estado real de suscripción Push del celular */}
+              {/* Activación única de notificaciones */}
               {notificationPermission === 'default' && (
                 <button
                   type="button"
@@ -291,44 +287,14 @@ export const AppShell: React.FC<AppShellProps> = ({
                   className="w-full py-2.5 px-3 rounded-xl bg-[#D4AF37] hover:bg-[#E2BE4C] text-[#0E1014] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <BellRing className="w-3.5 h-3.5" />
-                  Activar avisos en este celular
+                  Permitir notificaciones
                 </button>
               )}
 
               {notificationPermission === 'granted' && (
-                <div className="rounded-xl bg-[#0E1014] border border-[#262B36] p-2.5 space-y-2">
-                  <p
-                    className={`text-[11px] font-medium ${
-                      pushStatus === 'ready'
-                        ? 'text-emerald-400'
-                        : pushStatus === 'error'
-                          ? 'text-[#FCA5A5]'
-                          : 'text-amber-300'
-                    }`}
-                  >
-                    {pushStatus === 'ready'
-                      ? 'Celular vinculado a Push en segundo plano ✓'
-                      : pushStatusDetail || 'Falta vincular este celular para push en segundo plano.'}
-                  </p>
-                  <div className="flex gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void enableBrowserNotifications(true)}
-                      className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#171A21] border border-[#262B36] hover:border-[#C9A45C] text-[11px] font-semibold text-[#F4F4F2] inline-flex items-center justify-center gap-1"
-                    >
-                      <RefreshCw className="w-3 h-3 text-[#C9A45C]" />
-                      Re-vincular
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void sendDeviceTestPush()}
-                      className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#D4AF37]/16 border border-[#D4AF37]/45 text-[11px] font-semibold text-[#F5DFA0] inline-flex items-center justify-center gap-1"
-                    >
-                      <Send className="w-3 h-3" />
-                      Probar push
-                    </button>
-                  </div>
-                </div>
+                <p className="text-[11px] text-emerald-400">
+                  Notificaciones activadas ✓
+                </p>
               )}
 
               {notificationPermission === 'denied' && (
