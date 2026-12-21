@@ -269,23 +269,29 @@ export const OdiseaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       showToast('Ingresá con tu usuario primero', 'error');
       return;
     }
-    const ok = await syncDevicePushSubscription(currentPlayerIdRef.current, false);
-    if (!ok) {
-      showToast('Primero activá y vinculá este celular', 'error');
+    const outcome = await subscribeDeviceToWebPush(currentPlayerIdRef.current, false);
+    if (!outcome.subscription) {
+      showToast(outcome.errorMessage || 'Primero activá y vinculá este celular', 'error');
       return;
     }
-    const endpoint = await getCurrentDevicePushEndpoint();
-    if (!endpoint) {
-      showToast('No se encontró endpoint push en este celular', 'error');
+    try {
+      await repository.savePushSubscription(outcome.subscription);
+      setPushStatus('ready');
+      setPushStatusDetail(null);
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Error guardando suscripción en Supabase',
+        'error'
+      );
       return;
     }
-    const res = await repository.sendTestPush(endpoint);
+    const res = await repository.sendTestPush(outcome.subscription);
     if (res.ok) {
       showToast('Push de prueba enviado · debería llegar en segundos', 'gold');
     } else {
-      showToast(`Error enviando push: ${res.error ?? 'verificá send-push'}`, 'error');
+      showToast(`Error push: ${res.error ?? 'verificá send-push'}`, 'error');
     }
-  }, [repository, showToast, syncDevicePushSubscription]);
+  }, [repository, showToast]);
 
   const markAllNotificationsRead = useCallback(() => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));

@@ -29,7 +29,7 @@ export interface OdiseaRepository {
   updateSeasonConfig(season: SeasonConfig): Promise<SeasonConfig>;
   savePushSubscription(sub: StoredPushSubscription): Promise<void>;
   triggerActivityPush(activity: Activity, senderEndpoint?: string | null): Promise<void>;
-  sendTestPush(endpoint: string): Promise<{ ok: boolean; error?: string }>;
+  sendTestPush(sub: StoredPushSubscription): Promise<{ ok: boolean; error?: string }>;
   resetToDemo(): Promise<OdiseaState>;
   subscribe(
     onExternalChange: () => void,
@@ -156,7 +156,7 @@ class LocalStorageRepository implements OdiseaRepository {
     // En modo local las pestañas se avisan vía StorageEvent
   }
 
-  async sendTestPush(_endpoint: string): Promise<{ ok: boolean; error?: string }> {
+  async sendTestPush(_sub: StoredPushSubscription): Promise<{ ok: boolean; error?: string }> {
     return { ok: false, error: 'Web Push requiere Supabase conectado.' };
   }
 
@@ -300,12 +300,42 @@ class SupabaseRepository implements OdiseaRepository {
     }
   }
 
-  async sendTestPush(endpoint: string): Promise<{ ok: boolean; error?: string }> {
+  async sendTestPush(sub: StoredPushSubscription): Promise<{ ok: boolean; error?: string }> {
     try {
       const { data, error } = await this.client.functions.invoke('send-push', {
-        body: { testEndpoint: endpoint },
+        body: {
+          testEndpoint: sub.endpoint,
+          testSubscription: {
+            endpoint: sub.endpoint,
+            p256dh: sub.p256dh,
+            auth: sub.auth,
+          },
+        },
       });
-      if (error) return { ok: false, error: error.message };
+      if (error) {
+        // Extraer HTTP status y cuerpo real del error de Edge Function
+        const ctx = (error as { context?: Response }).context;
+        if (ctx) {
+          const status = ctx.status;
+          let detail = '';
+          try {
+            detail = await ctx.text();
+          } catch {
+            detail = '';
+          }
+          if (status === 401) {
+            return {
+              ok: false,
+              error: 'HTTP 401: desactivá "Verify JWT" en Supabase -> Edge Functions -> send-push.',
+            };
+          }
+          return {
+            ok: false,
+            error: `HTTP ${status}: ${detail || error.message}`,
+          };
+        }
+        return { ok: false, error: error.message };
+      }
       const parsed = data as { ok?: boolean; error?: string } | null;
       return { ok: Boolean(parsed?.ok), error: parsed?.error };
     } catch (err) {

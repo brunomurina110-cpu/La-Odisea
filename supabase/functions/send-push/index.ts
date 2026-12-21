@@ -52,34 +52,55 @@ Deno.serve(async (req: Request) => {
     const supabase = createClient(supabaseUrl, serviceRoleKey);
 
     // Modo prueba directa para verificar que un dispositivo específico recibe Web Push
-    if (body.testEndpoint) {
-      const { data: sub } = await supabase
-        .from('push_subscriptions')
-        .select('endpoint, p256dh, auth')
-        .eq('endpoint', body.testEndpoint)
-        .maybeSingle();
+    if (body.testEndpoint || body.testSubscription) {
+      let sub = body.testSubscription as
+        | { endpoint: string; p256dh: string; auth: string }
+        | undefined;
+
+      if (!sub && body.testEndpoint) {
+        const { data } = await supabase
+          .from('push_subscriptions')
+          .select('endpoint, p256dh, auth')
+          .eq('endpoint', body.testEndpoint)
+          .maybeSingle();
+        if (data) sub = data;
+      }
 
       if (!sub) {
         return new Response(
-          JSON.stringify({ ok: false, error: 'Este dispositivo no está registrado en push_subscriptions.' }),
-          { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          JSON.stringify({
+            ok: false,
+            error: 'Este celular todavía no figura en push_subscriptions. Tocá Re-vincular.',
+          }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
         );
       }
 
-      await webpush.sendNotification(
-        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-        JSON.stringify({
-          title: 'LA ODISEA · Notificaciones activas',
-          body: 'Este celular ya recibe avisos en segundo plano cuando alguien cargue una foto.',
-          tag: `odisea-test-${Date.now()}`,
-          url: 'https://brunomurina110-cpu.github.io/La-Odisea/',
-        }),
-        { TTL: 86400, urgency: 'high' }
-      );
-
-      return new Response(JSON.stringify({ ok: true, sent: 1 }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-      });
+      try {
+        await webpush.sendNotification(
+          { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+          JSON.stringify({
+            title: 'LA ODISEA · Push confirmado',
+            body: 'Este celular ya recibe notificaciones incluso bloqueado.',
+            tag: `odisea-test-${Date.now()}`,
+            url: 'https://brunomurina110-cpu.github.io/La-Odisea/',
+          }),
+          { TTL: 86400, urgency: 'high' }
+        );
+        return new Response(JSON.stringify({ ok: true, sent: 1 }), {
+          status: 200,
+          headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        });
+      } catch (err: unknown) {
+        const e = err as { statusCode?: number; body?: string; message?: string };
+        return new Response(
+          JSON.stringify({
+            ok: false,
+            error: `Push rechazado (${e.statusCode ?? 'err'}): ${e.body || e.message || String(err)}`,
+          }),
+          { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
     }
 
     // Soporta invocación directa desde la app ({ activity, senderEndpoint }) o Database Webhook ({ record })
