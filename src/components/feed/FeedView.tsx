@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import { ExternalLink, Filter, SmilePlus, Trash2 } from 'lucide-react';
-import { getDriveFolderNameById } from '../../config/driveFolders';
 import { useOdisea } from '../../context/OdiseaContext';
 import {
   ACTIVITY_META,
@@ -156,8 +155,6 @@ export const FeedView: React.FC<FeedViewProps> = ({ onSelectPlayer }) => {
               isAdminUnlocked || (currentPlayer !== null && currentPlayer.id === act.player_id);
             const hasInlinePhoto = isRenderableImage(act.proof_url);
             const isConfirmingDelete = confirmDeleteId === act.id;
-            const folderName =
-              getDriveFolderNameById(player?.drive_folder_id) ?? player?.nickname ?? '';
 
             const activitySummary = `${ACTIVITY_META[act.type].label}${
               act.distance_km != null ? ` · ${act.distance_km} km` : ''
@@ -241,8 +238,6 @@ export const FeedView: React.FC<FeedViewProps> = ({ onSelectPlayer }) => {
                       type={act.type}
                       distanceKm={act.distance_km}
                       challengeStatus={act.challenge_status}
-                      points={act.points}
-                      folderName={folderName}
                       accentColor={team?.color_accent ?? '#C9A45C'}
                       alt={`Foto de ${player?.nickname ?? 'jugador'} - ${activitySummary}`}
                     />

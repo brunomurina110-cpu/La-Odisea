@@ -519,8 +519,6 @@ export const LogActivityView: React.FC<LogActivityViewProps> = ({
               type={type}
               distanceKm={needsDistance && kmIsValidNumber ? parsedKm : null}
               challengeStatus={type === 'desafio' ? challengeStatus : null}
-              points={calc.points}
-              folderName={destinationFolderLabel}
               accentColor={targetTeam?.color_accent ?? '#C9A45C'}
               alt="Vista previa de tu publicación"
             />
