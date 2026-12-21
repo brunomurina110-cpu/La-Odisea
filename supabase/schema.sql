@@ -95,3 +95,33 @@ CREATE POLICY "Public write monthly_bonuses" ON public.monthly_bonuses FOR ALL U
 
 CREATE POLICY "Public read season_config" ON public.season_config FOR SELECT USING (true);
 CREATE POLICY "Public write season_config" ON public.season_config FOR ALL USING (true) WITH CHECK (true);
+
+-- ============================================================================
+-- 6. Datos iniciales obligatorios (4 equipos, 8 jugadores y config limpia)
+--    Arranca en 0 puntos reales; luego podés editar nombres, parejas y PINs
+--    directamente desde Reglas -> Panel Admin (PIN inicial Admin: 0000).
+-- ============================================================================
+
+INSERT INTO public.teams (id, name, color_accent) VALUES
+  ('team-espartanos', 'Espartanos FC', '#C9A45C'),
+  ('team-titanes', 'Titanes del Egeo', '#3B82F6'),
+  ('team-poseidon', 'Hijos de Poseidón', '#10B981'),
+  ('team-atenas', 'Guardia de Atenas', '#A855F7')
+ON CONFLICT (id) DO NOTHING;
+
+-- PIN inicial de todos los jugadores: 1234 (hash: pin_17c7d92495e3db)
+INSERT INTO public.players (id, name, nickname, initials, pin_hash, team_id, avatar_url, drive_folder_id, is_admin) VALUES
+  ('p-mateo', 'Bruno', 'Bruno', 'BR', 'pin_17c7d92495e3db', 'team-espartanos', NULL, '1B8FN0t2kZJupGp1OXDIdokVYy73ObIus', TRUE),
+  ('p-lucas', 'Fede', 'Fede', 'FE', 'pin_17c7d92495e3db', 'team-espartanos', NULL, '1nzKzZAfV-qXiPFKZn0_BYSeNY-7GaB1h', FALSE),
+  ('p-santi', 'Juan', 'Juan', 'JU', 'pin_17c7d92495e3db', 'team-titanes', NULL, '1GlGVuuFk71oqznSiKVfgjwFWvlBMeHf4', FALSE),
+  ('p-facu', 'Arre', 'Arre', 'AR', 'pin_17c7d92495e3db', 'team-titanes', NULL, '1PgOpa-iq2yCzg1UuYQD5QYRFI5Nur9J-', FALSE),
+  ('p-nico', 'Greppi', 'Greppi', 'GR', 'pin_17c7d92495e3db', 'team-poseidon', NULL, '1pabmzUBgiFAAUeg3Z2FkLG9PXYLsfUBs', FALSE),
+  ('p-tomi', 'Nahmias', 'Nahmias', 'NA', 'pin_17c7d92495e3db', 'team-poseidon', NULL, '1pNsrmakiWCarcsuEXkV9NB5NcSUHLmp2', FALSE),
+  ('p-tincho', 'Dalessio', 'Dalessio', 'DA', 'pin_17c7d92495e3db', 'team-atenas', NULL, '1-WtmcmKU7xuRq34_d5JTVkyvUbK0D1V-', FALSE),
+  ('p-juli', 'Ranieri', 'Ranieri', 'RA', 'pin_17c7d92495e3db', 'team-atenas', NULL, '1NPFb8fLjkgebsEBsaZQ0CMiTtcclHkCy', FALSE)
+ON CONFLICT (id) DO NOTHING;
+
+-- PIN inicial de Administrador: 0000 (hash: pin_0f22e05ca86e52)
+INSERT INTO public.season_config (id, year, reference_date, admin_pin_hash, drive_root_folder_id, drive_upload_url) VALUES
+  ('active', 2026, NULL, 'pin_0f22e05ca86e52', '1-EqoCkB91BdqaVhMlF2mC1PdNVH3r6I7', NULL)
+ON CONFLICT (id) DO NOTHING;
