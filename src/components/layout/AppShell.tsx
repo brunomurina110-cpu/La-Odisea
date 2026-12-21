@@ -56,8 +56,8 @@ export const AppShell: React.FC<AppShellProps> = ({
     accent?: boolean;
   }> = [
     { id: 'tablas', label: 'Tablas', icon: <Trophy className="w-5 h-5" /> },
-    { id: 'cargar', label: 'Cargar', icon: <Plus className="w-5 h-5 stroke-[2.5]" />, accent: true },
     { id: 'meses', label: 'Meses', icon: <CalendarRange className="w-5 h-5" /> },
+    { id: 'cargar', label: 'Cargar', icon: <Plus className="w-5 h-5 stroke-[2.5]" />, accent: true },
     { id: 'feed', label: 'Feed', icon: <ActivityFeedIcon className="w-5 h-5" /> },
     { id: 'reglas', label: 'Reglas', icon: <ScrollText className="w-5 h-5" /> },
   ];

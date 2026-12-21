@@ -105,11 +105,14 @@ describe('LA ODISEA — Motor de Puntuación', () => {
     expect(constructors[0].bonusPoints).toBe(10);
   });
 
-  it('el dataset inicial de prueba tiene 8 jugadores, 4 parejas, empate visible y zonas de premio/castigo', () => {
+  it('el dataset inicial de prueba tiene 9 jugadores en General y 8 (4 parejas) en Constructores', () => {
     const seed = createSeedState();
-    expect(seed.players).toHaveLength(8);
+    expect(seed.players).toHaveLength(9);
     expect(seed.teams).toHaveLength(4);
     expect(seed.monthly_bonuses).toHaveLength(9);
+
+    const ranieri = seed.players.find((p) => p.nickname === 'Ranieri');
+    expect(ranieri?.team_id).toBeNull();
 
     const indiv = computeIndividualStandings(
       seed.players,
@@ -121,16 +124,20 @@ describe('LA ODISEA — Motor de Puntuación', () => {
     );
     const constructors = computeConstructorStandings(indiv, seed.teams);
 
+    expect(indiv).toHaveLength(9);
     expect(indiv[0].zone).toBe('gold');
     expect(indiv[1].zone).toBe('silver');
-    expect(indiv[7].zone).toBe('asado');
+    expect(indiv[8].zone).toBe('asado');
     expect(indiv.some((r) => r.isTied)).toBe(true);
 
+    expect(constructors).toHaveLength(4);
     expect(constructors[0].zone).toBe('gold');
     expect(constructors[3].zone).toBe('asado_after');
 
-    // Verificar exactitud de suma en Constructores
+    // Verificar 2 integrantes por equipo (8 en total, sin Ranieri) y exactitud de suma
     for (const c of constructors) {
+      expect(c.members).toHaveLength(2);
+      expect(c.members.some((m) => m.player.nickname === 'Ranieri')).toBe(false);
       const sumMembers = c.members.reduce((s, m) => s + m.totalPoints, 0);
       expect(c.totalPoints).toBe(sumMembers);
     }

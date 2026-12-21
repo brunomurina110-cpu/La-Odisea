@@ -10,8 +10,8 @@ import type {
   Team,
 } from '../types/odisea';
 
-// v3 separa la foto de fondo del overlay HUD dinámico de LA ODISEA
-const STORAGE_KEY = 'la_odisea_state_v3';
+// v4 incluye los 9 jugadores en General (8 en Constructores, Ranieri solo Individual)
+const STORAGE_KEY = 'la_odisea_state_v4';
 
 export type PersistenceBackend = 'local' | 'supabase';
 

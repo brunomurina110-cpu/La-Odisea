@@ -14,7 +14,8 @@ export interface Player {
   nickname: string;
   initials: string;
   pin_hash: string;
-  team_id: string;
+  /** ID del equipo en Constructores, o null si compite solo en la General (ej. Ranieri) */
+  team_id: string | null;
   avatar_url: string | null;
   is_admin: boolean;
   /** ID de la subcarpeta personal dentro de la carpeta "La Odisea" en Google Drive */
@@ -78,7 +79,7 @@ export type ConstructorZone = 'gold' | 'asado_after' | 'neutral';
 
 export interface IndividualStanding {
   player: Player;
-  team: Team;
+  team: Team | null;
   rank: number;
   activityPoints: number;
   bonusPoints: number;
@@ -110,7 +111,7 @@ export interface ConstructorStanding {
 
 export interface MonthlyStanding {
   player: Player;
-  team: Team;
+  team: Team | null;
   rank: number;
   monthlyPoints: number;
   activitiesCount: number;

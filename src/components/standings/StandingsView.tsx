@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ChevronRight, Clock, Shield, TrendingDown, TrendingUp, Users } from 'lucide-react';
+import { ChevronRight, Clock, TrendingDown, TrendingUp, Users } from 'lucide-react';
 import { useOdisea } from '../../context/OdiseaContext';
 import {
   ANNUAL_MINIMUM_POINTS,
@@ -8,7 +8,6 @@ import {
 } from '../../engine/scoring';
 import type { ConstructorStanding, IndividualStanding } from '../../types/odisea';
 import {
-  GrillFireIcon,
   LaurelIcon,
   MedalBadgeIcon,
   TrophyBadgeIcon,
@@ -159,7 +158,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
         <section className="space-y-2.5" aria-label="Tabla Liga Individual">
           <div className="flex items-center justify-between px-1">
             <h2 className="font-epic text-xs font-semibold uppercase tracking-[0.16em] text-[#9CA3AF]">
-              Clasificación General · 8 Atletas
+              Clasificación General · {individualStandings.length} Atletas
             </h2>
             <span className="text-[11px] text-[#9CA3AF]">Tocá un jugador para ver perfil</span>
           </div>
@@ -176,7 +175,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
         <section className="space-y-3" aria-label="Tabla Torneo de Constructores">
           <div className="flex items-center justify-between px-1">
             <h2 className="font-epic text-xs font-semibold uppercase tracking-[0.16em] text-[#9CA3AF]">
-              Torneo de Constructores · 4 Parejas
+              Torneo de Constructores · {constructorStandings.length} Parejas
             </h2>
             <span className="text-[11px] text-[#9CA3AF]">Suma exacta + bonos</span>
           </div>
@@ -226,6 +225,9 @@ const IndividualCard: React.FC<{
       </span>
     );
 
+  const accentColor = row.team?.color_accent ?? '#64748B';
+  const teamLabel = row.team?.name ?? 'Solo Individual';
+
   return (
     <button
       type="button"
@@ -254,8 +256,8 @@ const IndividualCard: React.FC<{
           <div
             className="w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold text-[#F4F4F2] shrink-0 border"
             style={{
-              backgroundColor: `${row.team.color_accent}20`,
-              borderColor: `${row.team.color_accent}66`,
+              backgroundColor: `${accentColor}20`,
+              borderColor: `${accentColor}66`,
             }}
           >
             {row.player.initials}
@@ -279,9 +281,9 @@ const IndividualCard: React.FC<{
             <div className="flex items-center gap-1.5 mt-0.5">
               <span
                 className="w-1.5 h-1.5 rounded-full shrink-0"
-                style={{ backgroundColor: row.team.color_accent }}
+                style={{ backgroundColor: accentColor }}
               />
-              <span className="text-[11px] text-[#9CA3AF] truncate">{row.team.name}</span>
+              <span className="text-[11px] text-[#9CA3AF] truncate">{teamLabel}</span>
             </div>
           </div>
         </div>
@@ -301,36 +303,6 @@ const IndividualCard: React.FC<{
           <ChevronRight className="w-4 h-4 text-[#9CA3AF]/60" />
         </div>
       </div>
-
-      {/* Badges de Premio / Castigo / Empate */}
-      {(row.zone !== 'neutral' || row.isTied) && (
-        <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-          {row.zone === 'gold' && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#D4AF37]/16 border border-[#D4AF37]/45 text-[10px] font-semibold text-[#F5DFA0]">
-              <TrophyBadgeIcon className="w-3 h-3 text-[#D4AF37]" />
-              1° · Trofeo + Medalla
-            </span>
-          )}
-          {row.zone === 'silver' && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#C0C6CE]/14 border border-[#C0C6CE]/40 text-[10px] font-semibold text-[#E2E6EC]">
-              <MedalBadgeIcon className="w-3 h-3 text-[#C0C6CE]" />
-              2° · Medalla de Plata
-            </span>
-          )}
-          {row.zone === 'asado' && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#C2413B]/22 border border-[#C2413B]/55 text-[10px] font-semibold text-[#FCA5A5]">
-              <GrillFireIcon className="w-3 h-3 text-[#EF645E]" />
-              Zona de Asado (8° · Divide pago)
-            </span>
-          )}
-          {row.isTied && (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/50 text-[10px] font-semibold text-amber-200 animate-pulse-soft">
-              <span aria-hidden="true">🥊</span>
-              Duelo de desempate (estilo La Velada)
-            </span>
-          )}
-        </div>
-      )}
 
       {/* Barra de progreso hacia mínimo de 720 pts */}
       <div className="mt-3 pt-2.5 border-t border-[#262B36]/75">
@@ -418,30 +390,6 @@ const ConstructorCard: React.FC<{
           <div className="text-[10px] uppercase tracking-wider text-[#9CA3AF] mt-0.5">pts</div>
         </div>
       </div>
-
-      {/* Badges Constructores */}
-      {(row.zone !== 'neutral' || row.isTied) && (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
-          {row.zone === 'gold' && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#D4AF37]/16 border border-[#D4AF37]/45 text-[10px] font-semibold text-[#F5DFA0]">
-              <Shield className="w-3 h-3 text-[#D4AF37]" />
-              1° Constructores · 2 camisetas personalizadas
-            </span>
-          )}
-          {row.zone === 'asado_after' && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#C2413B]/24 border border-[#C2413B]/55 text-[10px] font-semibold text-[#FCA5A5]">
-              <GrillFireIcon className="w-3 h-3 text-[#EF645E]" />
-              Zona de Asado + After (4° · Paga todo)
-            </span>
-          )}
-          {row.isTied && (
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/50 text-[10px] font-semibold text-amber-200 animate-pulse-soft">
-              <span aria-hidden="true">🥊</span>
-              Duelo de desempate (estilo La Velada)
-            </span>
-          )}
-        </div>
-      )}
 
       {/* Desglose individual de la pareja */}
       <div className="mt-3.5 pt-3 border-t border-[#262B36]/80 grid grid-cols-2 gap-2">

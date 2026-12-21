@@ -128,7 +128,9 @@ export const LogActivityView: React.FC<LogActivityViewProps> = ({
     ? selectedPlayerId
     : (currentPlayer?.id ?? selectedPlayerId);
   const targetPlayer = state.players.find((p) => p.id === targetPlayerId) ?? state.players[0];
-  const targetTeam = state.teams.find((t) => t.id === targetPlayer.team_id);
+  const targetTeam = targetPlayer.team_id
+    ? state.teams.find((t) => t.id === targetPlayer.team_id)
+    : undefined;
 
   const parsedKm =
     distanceInput.trim() === '' ? null : Number(distanceInput.replace(',', '.'));

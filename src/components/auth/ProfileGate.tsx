@@ -67,7 +67,8 @@ export const ProfileGate: React.FC = () => {
 
           <div className="grid grid-cols-2 gap-2.5">
             {state.players.map((player) => {
-              const team = teamMap.get(player.team_id);
+              const team = player.team_id ? teamMap.get(player.team_id) : undefined;
+              const accent = team?.color_accent ?? '#64748B';
               return (
                 <button
                   key={player.id}
@@ -83,8 +84,8 @@ export const ProfileGate: React.FC = () => {
                     <div
                       className="w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold tracking-wider text-[#F4F4F2] shrink-0 border"
                       style={{
-                        backgroundColor: `${team?.color_accent ?? '#C9A45C'}1A`,
-                        borderColor: `${team?.color_accent ?? '#C9A45C'}66`,
+                        backgroundColor: `${accent}1A`,
+                        borderColor: `${accent}66`,
                       }}
                     >
                       {player.initials}
@@ -104,10 +105,10 @@ export const ProfileGate: React.FC = () => {
                   <div className="mt-2.5 flex items-center gap-1.5">
                     <span
                       className="w-2 h-2 rounded-full shrink-0"
-                      style={{ backgroundColor: team?.color_accent ?? '#C9A45C' }}
+                      style={{ backgroundColor: accent }}
                     />
                     <span className="text-[11px] text-[#9CA3AF] truncate">
-                      {team?.name ?? 'Equipo'}
+                      {team?.name ?? 'Solo Individual'}
                     </span>
                   </div>
                 </button>

@@ -119,7 +119,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
             }}
             className="flex-1 rounded-lg bg-[#0E1014] border border-[#262B36] px-3 py-1.5 text-xs text-[#F4F4F2] focus:outline-none focus:border-[#C9A45C]"
           >
-            <option value="all">Todos los jugadores (8)</option>
+            <option value="all">Todos los jugadores ({state.players.length})</option>
             {state.players.map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
@@ -164,7 +164,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
         <div className="space-y-4">
           {visibleItems.map((act) => {
             const player = playerMap.get(act.player_id);
-            const team = player ? teamMap.get(player.team_id) : undefined;
+            const team = player?.team_id ? teamMap.get(player.team_id) : undefined;
             const canModify =
               isAdminUnlocked || (currentPlayer !== null && currentPlayer.id === act.player_id);
             const hasInlinePhoto = isRenderableImage(act.proof_url);

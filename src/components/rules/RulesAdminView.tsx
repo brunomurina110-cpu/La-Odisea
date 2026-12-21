@@ -23,7 +23,6 @@ import {
   KNOWN_DRIVE_SUBFOLDERS,
 } from '../../config/driveFolders';
 import { useOdisea } from '../../context/OdiseaContext';
-import { DEFAULT_ADMIN_PIN } from '../../data/seed';
 import {
   calculateActivityPoints,
   formatIsoDate,
@@ -76,7 +75,7 @@ export const RulesAdminView: React.FC<RulesAdminViewProps> = ({
       setAdminPinInput('');
       setPinError(null);
     } else {
-      setPinError(`PIN incorrecto. En modo demo el PIN de Admin es ${DEFAULT_ADMIN_PIN}.`);
+      setPinError('PIN de administrador incorrecto.');
     }
   };
 
@@ -148,10 +147,6 @@ export const RulesAdminView: React.FC<RulesAdminViewProps> = ({
           >
             Desbloquear Panel Admin
           </button>
-          <p className="text-[11px] text-[#9CA3AF]/75">
-            PIN demo de administrador:{' '}
-            <strong className="text-[#C9A45C] tabular-nums">{DEFAULT_ADMIN_PIN}</strong>
-          </p>
         </form>
       ) : (
         <AdminPanel
@@ -195,11 +190,12 @@ const RulesDocument: React.FC = () => (
       <h2 className="font-epic text-sm font-bold text-[#D4AF37]">1. Duración y Formato</h2>
       <p className="text-xs text-[#F4F4F2]/85 leading-relaxed">
         <strong>LA ODISEA</strong> se disputa durante <strong>11 meses exactos</strong>: del{' '}
-        <strong>1 de enero al 30 de noviembre</strong>. Diciembre queda completamente excluido del
-        cómputo. Los 8 participantes compiten en simultáneo con el mismo puntaje en la{' '}
-        <strong>Liga Individual</strong> y el <strong>Torneo de Constructores</strong> (4 parejas de
-        2 integrantes). Cada carga toma automáticamente la fecha actual y archiva la foto
-        comprobante en Google Drive para el Feed diario.
+        <strong>1 de enero al 30 de noviembre</strong>. Diciembre queda excluido del cómputo oficial
+        (habilitado en 2026 solo para pruebas previas al inicio 2027). Compiten{' '}
+        <strong>9 participantes en la Liga General</strong> y{' '}
+        <strong>8 participantes en Constructores</strong> (4 parejas de 2 integrantes). Cada carga
+        toma automáticamente la fecha actual y archiva la foto comprobante en Google Drive para el
+        Feed diario.
       </p>
     </section>
 
@@ -765,10 +761,10 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
       <section className="odisea-card rounded-2xl p-4 space-y-3">
         <div>
           <h3 className="font-epic text-xs font-bold uppercase tracking-[0.14em] text-[#C9A45C]">
-            Los 8 Participantes y sus Subcarpetas Drive
+            Los {players.length} Participantes, Grupos y Subcarpetas Drive
           </h3>
           <p className="text-[11px] text-[#9CA3AF] mt-0.5">
-            Cada jugador modifica su propio PIN tocando su perfil arriba a la derecha.
+            Elegí el grupo de cada jugador (o «Solo Individual») y cada uno cambia su propio PIN desde su perfil.
           </p>
         </div>
 
@@ -841,15 +837,17 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
 
                 <div className="flex items-center gap-2">
                   <select
-                    value={draft.team_id}
+                    aria-label={`Grupo de ${draft.nickname}`}
+                    value={draft.team_id ?? ''}
                     onChange={(e) =>
                       setPlayerDrafts((prev) => ({
                         ...prev,
-                        [p.id]: { ...draft, team_id: e.target.value },
+                        [p.id]: { ...draft, team_id: e.target.value || null },
                       }))
                     }
                     className="flex-1 rounded-lg bg-[#171A21] border border-[#262B36] px-2.5 py-1.5 text-xs text-[#F4F4F2] focus:outline-none focus:border-[#C9A45C]"
                   >
+                    <option value="">Solo Individual (Sin grupo)</option>
                     {teams.map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.name}

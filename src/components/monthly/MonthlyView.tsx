@@ -298,11 +298,6 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
                           +10
                         </span>
                       )}
-                      {row.isTied && row.rank === 1 && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/45 text-amber-200 font-semibold">
-                          🥊 Empate
-                        </span>
-                      )}
                     </div>
                     <div className="mt-1.5 flex items-center gap-2">
                       <div className="h-1.5 flex-1 max-w-[160px] rounded-full bg-[#0E1014] overflow-hidden">
@@ -311,7 +306,7 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
                           style={{
                             width: `${pct}%`,
                             backgroundColor:
-                              row.rank === 1 ? '#D4AF37' : row.team.color_accent,
+                              row.rank === 1 ? '#D4AF37' : (row.team?.color_accent ?? '#64748B'),
                           }}
                         />
                       </div>

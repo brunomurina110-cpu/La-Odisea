@@ -13,19 +13,22 @@ CREATE TABLE IF NOT EXISTS public.teams (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 2. Jugadores (8 participantes + vínculo a subcarpeta personal de Google Drive)
+-- 2. Jugadores (9 participantes en General; 8 en Constructores, Ranieri con team_id NULL)
 CREATE TABLE IF NOT EXISTS public.players (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   nickname TEXT NOT NULL,
   initials TEXT NOT NULL,
   pin_hash TEXT NOT NULL,
-  team_id TEXT NOT NULL REFERENCES public.teams(id) ON UPDATE CASCADE,
+  team_id TEXT REFERENCES public.teams(id) ON UPDATE CASCADE ON DELETE SET NULL,
   avatar_url TEXT,
   drive_folder_id TEXT,
   is_admin BOOLEAN NOT NULL DEFAULT FALSE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Permitir team_id NULL si la tabla ya existía con NOT NULL
+ALTER TABLE public.players ALTER COLUMN team_id DROP NOT NULL;
 
 -- 3. Actividades (2026 habilita Dic para pruebas; desde 2027 estrictamente Ene–Nov)
 CREATE TABLE IF NOT EXISTS public.activities (
@@ -144,6 +147,7 @@ INSERT INTO public.teams (id, name, color_accent) VALUES
 ON CONFLICT (id) DO NOTHING;
 
 -- PIN inicial de todos los jugadores: 1234 (hash: pin_17c7d92495e3db)
+-- 9 jugadores en la General; 8 en grupos (Ranieri tiene team_id NULL)
 INSERT INTO public.players (id, name, nickname, initials, pin_hash, team_id, avatar_url, drive_folder_id, is_admin) VALUES
   ('p-mateo', 'Bruno', 'Bruno', 'BR', 'pin_17c7d92495e3db', 'team-espartanos', NULL, '1B8FN0t2kZJupGp1OXDIdokVYy73ObIus', TRUE),
   ('p-lucas', 'Fede', 'Fede', 'FE', 'pin_17c7d92495e3db', 'team-espartanos', NULL, '1nzKzZAfV-qXiPFKZn0_BYSeNY-7GaB1h', FALSE),
@@ -152,8 +156,12 @@ INSERT INTO public.players (id, name, nickname, initials, pin_hash, team_id, ava
   ('p-nico', 'Greppi', 'Greppi', 'GR', 'pin_17c7d92495e3db', 'team-poseidon', NULL, '1pabmzUBgiFAAUeg3Z2FkLG9PXYLsfUBs', FALSE),
   ('p-tomi', 'Nahmias', 'Nahmias', 'NA', 'pin_17c7d92495e3db', 'team-poseidon', NULL, '1pNsrmakiWCarcsuEXkV9NB5NcSUHLmp2', FALSE),
   ('p-tincho', 'Dalessio', 'Dalessio', 'DA', 'pin_17c7d92495e3db', 'team-atenas', NULL, '1-WtmcmKU7xuRq34_d5JTVkyvUbK0D1V-', FALSE),
-  ('p-juli', 'Ranieri', 'Ranieri', 'RA', 'pin_17c7d92495e3db', 'team-atenas', NULL, '1NPFb8fLjkgebsEBsaZQ0CMiTtcclHkCy', FALSE)
+  ('p-tolosa', 'Tolosa', 'Tolosa', 'TO', 'pin_17c7d92495e3db', 'team-atenas', NULL, '10VNVEiaVhz50SHvHRKJcuZPPcvC51mH1', FALSE),
+  ('p-juli', 'Ranieri', 'Ranieri', 'RA', 'pin_17c7d92495e3db', NULL, NULL, '1NPFb8fLjkgebsEBsaZQ0CMiTtcclHkCy', FALSE)
 ON CONFLICT (id) DO NOTHING;
+
+-- Si Ranieri ya existía con equipo de una ejecución previa, dejarlo solo en General
+UPDATE public.players SET team_id = NULL WHERE id = 'p-juli';
 
 -- PIN inicial de Administrador: 0000 (hash: pin_0f22e05ca86e52)
 INSERT INTO public.season_config (id, year, reference_date, admin_pin_hash, drive_root_folder_id, drive_upload_url) VALUES

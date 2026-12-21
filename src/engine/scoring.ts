@@ -375,15 +375,13 @@ export function computeIndividualStandings(
         ? Math.round((totalPoints / seasonProgress.elapsedDays) * seasonProgress.totalSeasonDays)
         : totalPoints;
 
-    const fallbackTeam: Team = {
-      id: player.team_id,
-      name: 'Sin equipo',
-      color_accent: '#64748B',
-    };
+    const resolvedTeam: Team | null = player.team_id
+      ? (teamMap.get(player.team_id) ?? null)
+      : null;
 
     return {
       player,
-      team: teamMap.get(player.team_id) ?? fallbackTeam,
+      team: resolvedTeam,
       activityPoints,
       bonusPoints,
       totalPoints,
@@ -530,15 +528,13 @@ export function computeMonthlyStandings(
   const rawRows = players.map((player) => {
     const mine = monthActivities.filter((a) => a.player_id === player.id);
     const monthlyPoints = mine.reduce((sum, a) => sum + a.points, 0);
-    const fallbackTeam: Team = {
-      id: player.team_id,
-      name: 'Sin equipo',
-      color_accent: '#64748B',
-    };
+    const resolvedTeam: Team | null = player.team_id
+      ? (teamMap.get(player.team_id) ?? null)
+      : null;
 
     return {
       player,
-      team: teamMap.get(player.team_id) ?? fallbackTeam,
+      team: resolvedTeam,
       monthlyPoints,
       activitiesCount: mine.length,
       hasWonBonus: existingBonus?.player_id === player.id,

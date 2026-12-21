@@ -117,8 +117,8 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
             <div
               className="w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold text-[#F4F4F2] border shrink-0"
               style={{
-                backgroundColor: `${standing.team.color_accent}22`,
-                borderColor: `${standing.team.color_accent}70`,
+                backgroundColor: `${standing.team?.color_accent ?? '#64748B'}22`,
+                borderColor: `${standing.team?.color_accent ?? '#64748B'}70`,
               }}
             >
               {standing.player.initials}
@@ -135,9 +135,9 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
               <p className="text-xs text-[#9CA3AF] flex items-center gap-1.5 mt-0.5">
                 <span
                   className="w-2 h-2 rounded-full"
-                  style={{ backgroundColor: standing.team.color_accent }}
+                  style={{ backgroundColor: standing.team?.color_accent ?? '#64748B' }}
                 />
-                {standing.team.name} · "{standing.player.nickname}"
+                {standing.team?.name ?? 'Solo Individual'} · "{standing.player.nickname}"
               </p>
             </div>
           </div>
