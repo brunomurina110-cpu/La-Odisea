@@ -27,6 +27,7 @@ import { DEFAULT_ADMIN_PIN } from '../../data/seed';
 import {
   calculateActivityPoints,
   formatIsoDate,
+  isDecemberAllowedForSeason,
   isValidCompetitionDate,
 } from '../../engine/scoring';
 import {
@@ -34,7 +35,6 @@ import {
   testDriveUploadEndpoint,
 } from '../../services/driveStorage';
 import type { ChallengeStatus, Player, SeasonConfig, Team } from '../../types/odisea';
-import { hashPin } from '../../utils/pin';
 import {
   GrillFireIcon,
   LaurelIcon,
@@ -413,9 +413,9 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
   const [playerDrafts, setPlayerDrafts] = useState<Record<string, Player>>(() =>
     Object.fromEntries(players.map((p) => [p.id, { ...p }]))
   );
-  const [newPins, setNewPins] = useState<Record<string, string>>({});
   const [yearInput, setYearInput] = useState(String(season.year));
   const [refDateInput, setRefDateInput] = useState(season.reference_date ?? '');
+  const decAllowed = isDecemberAllowedForSeason(season.year);
 
   const challengeDateValid = isValidCompetitionDate(challengeDate, season.year);
   const canSubmitChallenge =
@@ -524,12 +524,12 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
 
           <div>
             <label className="block text-[10px] uppercase tracking-wider text-[#9CA3AF] mb-1">
-              Fecha (Ene–Nov)
+              Fecha ({decAllowed ? 'Ene–Dic' : 'Ene–Nov'})
             </label>
             <input
               type="date"
               min={`${season.year}-01-01`}
-              max={`${season.year}-11-30`}
+              max={decAllowed ? `${season.year}-12-31` : `${season.year}-11-30`}
               value={challengeDate}
               onChange={(e) => setChallengeDate(e.target.value)}
               className="w-full rounded-lg bg-[#0E1014] border border-[#262B36] px-2.5 py-2 text-xs text-[#F4F4F2] tabular-nums focus:outline-none focus:border-[#D4AF37]"
@@ -575,7 +575,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
 
         {!challengeDateValid && (
           <p className="text-[11px] text-[#FCA5A5]">
-            La fecha debe estar entre el 1 de enero y el 30 de noviembre de {season.year}.
+            La fecha debe estar dentro de la temporada {season.year} ({decAllowed ? '1 Ene – 31 Dic' : '1 Ene – 30 Nov'}).
           </p>
         )}
 
@@ -761,16 +761,20 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
         </div>
       </section>
 
-      {/* Editar los 8 jugadores + vínculo a subcarpeta de Google Drive */}
+      {/* Editar los 8 jugadores + vínculo a subcarpeta de Google Drive (cada jugador cambia su propio PIN desde su perfil) */}
       <section className="odisea-card rounded-2xl p-4 space-y-3">
-        <h3 className="font-epic text-xs font-bold uppercase tracking-[0.14em] text-[#C9A45C]">
-          Los 8 Participantes y sus Subcarpetas Drive
-        </h3>
+        <div>
+          <h3 className="font-epic text-xs font-bold uppercase tracking-[0.14em] text-[#C9A45C]">
+            Los 8 Participantes y sus Subcarpetas Drive
+          </h3>
+          <p className="text-[11px] text-[#9CA3AF] mt-0.5">
+            Cada jugador modifica su propio PIN tocando su perfil arriba a la derecha.
+          </p>
+        </div>
 
         <div className="space-y-2.5">
           {players.map((p) => {
             const draft = playerDrafts[p.id] ?? p;
-            const pinOverride = newPins[p.id] ?? '';
             return (
               <div
                 key={p.id}
@@ -852,17 +856,6 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                       </option>
                     ))}
                   </select>
-                  <input
-                    type="password"
-                    inputMode="numeric"
-                    maxLength={4}
-                    placeholder="Nuevo PIN"
-                    value={pinOverride}
-                    onChange={(e) =>
-                      setNewPins((prev) => ({ ...prev, [p.id]: e.target.value }))
-                    }
-                    className="w-24 rounded-lg bg-[#171A21] border border-[#262B36] px-2.5 py-1.5 text-xs text-[#F4F4F2] tabular-nums focus:outline-none focus:border-[#C9A45C]"
-                  />
                   <button
                     type="button"
                     onClick={() => {
@@ -875,15 +868,10 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
                       const updated: Player = {
                         ...draft,
                         initials: initials || draft.initials,
-                        pin_hash:
-                          pinOverride.trim().length === 4
-                            ? hashPin(pinOverride.trim())
-                            : draft.pin_hash,
                       };
                       void onSavePlayer(updated);
-                      setNewPins((prev) => ({ ...prev, [p.id]: '' }));
                     }}
-                    className="px-3 py-1.5 rounded-lg bg-[#D4AF37] text-[#0E1014] text-xs font-bold shrink-0"
+                    className="px-3.5 py-1.5 rounded-lg bg-[#D4AF37] text-[#0E1014] text-xs font-bold shrink-0"
                   >
                     Guardar
                   </button>
@@ -899,8 +887,40 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
         <div className="flex items-center gap-2">
           <CalendarCog className="w-4 h-4 text-[#C9A45C]" />
           <h3 className="font-epic text-xs font-bold uppercase tracking-[0.14em] text-[#C9A45C]">
-            Temporada y Fecha de Referencia
+            Temporada (Prueba Dic 2026 / Oficial 2027)
           </h3>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setYearInput('2026');
+              setRefDateInput('');
+              void onSaveSeason({ ...season, year: 2026, reference_date: null });
+            }}
+            className={`px-3 py-2 rounded-xl border text-[11px] font-semibold transition-colors ${
+              season.year === 2026
+                ? 'bg-[#D4AF37]/16 border-[#D4AF37] text-[#F5DFA0]'
+                : 'bg-[#0E1014] border-[#262B36] text-[#9CA3AF]'
+            }`}
+          >
+            2026 · Prueba (Dic activo)
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setYearInput('2027');
+              setRefDateInput('');
+              void onSaveSeason({ ...season, year: 2027, reference_date: null });
+            }}
+            className={`px-3 py-2 rounded-xl border text-[11px] font-semibold transition-colors ${
+              season.year === 2027
+                ? 'bg-[#D4AF37]/16 border-[#D4AF37] text-[#F5DFA0]'
+                : 'bg-[#0E1014] border-[#262B36] text-[#9CA3AF]'
+            }`}
+          >
+            2027 · Oficial (Ene–Nov)
+          </button>
         </div>
         <div className="grid grid-cols-2 gap-2.5">
           <div>

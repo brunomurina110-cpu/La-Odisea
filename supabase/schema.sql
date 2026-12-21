@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS public.players (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 3. Actividades (excluye diciembre por restricción estricta de base de datos)
+-- 3. Actividades (2026 habilita Dic para pruebas; desde 2027 estrictamente Ene–Nov)
 CREATE TABLE IF NOT EXISTS public.activities (
   id TEXT PRIMARY KEY,
   player_id TEXT NOT NULL REFERENCES public.players(id) ON DELETE CASCADE,
@@ -35,26 +35,47 @@ CREATE TABLE IF NOT EXISTS public.activities (
   distance_km NUMERIC(6, 2),
   challenge_status TEXT CHECK (challenge_status IS NULL OR challenge_status IN ('completed', 'failed')),
   points INTEGER NOT NULL,
-  date DATE NOT NULL CHECK (EXTRACT(MONTH FROM date) BETWEEN 1 AND 11),
+  date DATE NOT NULL,
   notes TEXT NOT NULL DEFAULT '',
   proof_url TEXT,
   drive_file_id TEXT,
   drive_view_url TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT activities_date_check CHECK (
+    EXTRACT(MONTH FROM date) BETWEEN 1 AND 11
+    OR EXTRACT(YEAR FROM date) = 2026
+  )
+);
+
+-- Asegurar constraint actualizada si la tabla ya existía de una ejecución previa
+ALTER TABLE public.activities DROP CONSTRAINT IF EXISTS activities_date_check;
+ALTER TABLE public.activities ADD CONSTRAINT activities_date_check CHECK (
+  EXTRACT(MONTH FROM date) BETWEEN 1 AND 11
+  OR EXTRACT(YEAR FROM date) = 2026
 );
 
 CREATE INDEX IF NOT EXISTS idx_activities_player_date ON public.activities (player_id, date DESC);
 CREATE INDEX IF NOT EXISTS idx_activities_date ON public.activities (date DESC);
 
--- 4. Bonos Mensuales (+10 pts al 1° de cada mes, Ene–Nov)
+-- 4. Bonos Mensuales (+10 pts al 1° de cada mes; Ene–Dic en prueba 2026, Ene–Nov desde 2027)
 CREATE TABLE IF NOT EXISTS public.monthly_bonuses (
   id TEXT PRIMARY KEY,
-  month INTEGER NOT NULL CHECK (month BETWEEN 1 AND 11),
+  month INTEGER NOT NULL,
   year INTEGER NOT NULL,
   player_id TEXT NOT NULL REFERENCES public.players(id) ON DELETE CASCADE,
   points INTEGER NOT NULL DEFAULT 10 CHECK (points = 10),
   awarded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (month, year)
+  UNIQUE (month, year),
+  CONSTRAINT monthly_bonuses_month_check CHECK (
+    month BETWEEN 1 AND 11
+    OR (year = 2026 AND month = 12)
+  )
+);
+
+ALTER TABLE public.monthly_bonuses DROP CONSTRAINT IF EXISTS monthly_bonuses_month_check;
+ALTER TABLE public.monthly_bonuses ADD CONSTRAINT monthly_bonuses_month_check CHECK (
+  month BETWEEN 1 AND 11
+  OR (year = 2026 AND month = 12)
 );
 
 -- 5. Configuración de temporada + Google Drive

@@ -53,12 +53,18 @@ describe('LA ODISEA — Motor de Puntuación', () => {
     ).toBe(-10);
   });
 
-  it('excluye estrictamente diciembre del cómputo oficial', () => {
+  it('habilita diciembre 2026 para pruebas y excluye estrictamente diciembre desde la temporada oficial 2027', () => {
+    // 2026: modo prueba con diciembre habilitado
     expect(isValidCompetitionDate('2026-01-01', 2026)).toBe(true);
-    expect(isValidCompetitionDate('2026-11-30', 2026)).toBe(true);
-    expect(isValidCompetitionDate('2026-12-01', 2026)).toBe(false);
-    expect(isValidCompetitionDate('2026-12-31', 2026)).toBe(false);
-    expect(isValidCompetitionDate('2025-06-15', 2026)).toBe(false);
+    expect(isValidCompetitionDate('2026-12-21', 2026)).toBe(true);
+    expect(isValidCompetitionDate('2026-12-31', 2026)).toBe(true);
+
+    // 2027: temporada oficial estrictamente Ene–Nov (diciembre excluido)
+    expect(isValidCompetitionDate('2027-01-01', 2027)).toBe(true);
+    expect(isValidCompetitionDate('2027-11-30', 2027)).toBe(true);
+    expect(isValidCompetitionDate('2027-12-01', 2027)).toBe(false);
+    expect(isValidCompetitionDate('2027-12-31', 2027)).toBe(false);
+    expect(isValidCompetitionDate('2026-06-15', 2027)).toBe(false);
   });
 
   it('el Bonus Mensual (+10) suma al anual y Constructores sin alterar rankings mensuales', () => {
@@ -73,25 +79,25 @@ describe('LA ODISEA — Motor de Puntuación', () => {
       { id: 'p4', name: 'Dani', nickname: 'Dani', initials: 'DA', pin_hash: 'x', team_id: 't2', avatar_url: null, is_admin: false, drive_folder_id: null },
     ];
     const activities: Activity[] = [
-      // Enero: Ana gana con 20 pts
-      { id: 'a1', player_id: 'p1', type: 'correr', distance_km: 15, challenge_status: null, points: 20, date: '2026-01-10', notes: '', proof_url: null, created_at: '2026-01-10T10:00:00Z' },
-      // Febrero: Cris tiene 5 pts, Ana tiene 0 pts (su bonus de Enero NO debe aparecer en Febrero)
-      { id: 'a2', player_id: 'p3', type: 'gym', distance_km: null, challenge_status: null, points: 5, date: '2026-02-05', notes: '', proof_url: null, created_at: '2026-02-05T10:00:00Z' },
-      // Diciembre: debe ser ignorado por completo
-      { id: 'a3', player_id: 'p4', type: 'desafio', distance_km: null, challenge_status: 'completed', points: 30, date: '2026-12-05', notes: '', proof_url: null, created_at: '2026-12-05T10:00:00Z' },
+      // Enero 2027: Ana gana con 20 pts
+      { id: 'a1', player_id: 'p1', type: 'correr', distance_km: 15, challenge_status: null, points: 20, date: '2027-01-10', notes: '', proof_url: null, created_at: '2027-01-10T10:00:00Z' },
+      // Febrero 2027: Cris tiene 5 pts, Ana tiene 0 pts (su bonus de Enero NO debe aparecer en Febrero)
+      { id: 'a2', player_id: 'p3', type: 'gym', distance_km: null, challenge_status: null, points: 5, date: '2027-02-05', notes: '', proof_url: null, created_at: '2027-02-05T10:00:00Z' },
+      // Diciembre 2027: debe ser ignorado por completo
+      { id: 'a3', player_id: 'p4', type: 'desafio', distance_km: null, challenge_status: 'completed', points: 30, date: '2027-12-05', notes: '', proof_url: null, created_at: '2027-12-05T10:00:00Z' },
     ];
     const bonuses: MonthlyBonus[] = [
-      { id: 'b1', month: 1, year: 2026, player_id: 'p1', points: 10, awarded_at: '2026-01-31T23:59:00Z' },
+      { id: 'b1', month: 1, year: 2027, player_id: 'p1', points: 10, awarded_at: '2027-01-31T23:59:00Z' },
     ];
 
-    const feb = computeMonthlyStandings(players, teams, activities, bonuses, 2, 2026);
+    const feb = computeMonthlyStandings(players, teams, activities, bonuses, 2, 2027);
     expect(feb[0].player.id).toBe('p3');
     expect(feb[0].monthlyPoints).toBe(5);
     expect(feb.find((r) => r.player.id === 'p1')?.monthlyPoints).toBe(0);
 
-    const indiv = computeIndividualStandings(players, teams, activities, bonuses, 2026, '2026-06-15');
+    const indiv = computeIndividualStandings(players, teams, activities, bonuses, 2027, '2027-06-15');
     expect(indiv.find((r) => r.player.id === 'p1')?.totalPoints).toBe(30); // 20 + 10 bonus
-    expect(indiv.find((r) => r.player.id === 'p4')?.totalPoints).toBe(0); // diciembre excluido
+    expect(indiv.find((r) => r.player.id === 'p4')?.totalPoints).toBe(0); // diciembre 2027 excluido
 
     const constructors = computeConstructorStandings(indiv, teams);
     expect(constructors[0].team.id).toBe('t1');
@@ -131,7 +137,7 @@ describe('LA ODISEA — Motor de Puntuación', () => {
 
     // Verificar cálculo de ritmo hacia 720 pts y distribución realista (adelantados y atrasados)
     const progress = getSeasonProgress(seed.season.year, seed.season.reference_date);
-    expect(progress.daysRemaining).toBe(43); // 18 Oct -> 30 Nov
+    expect(progress.daysRemaining).toBe(74); // 18 Oct -> 31 Dic en modo prueba 2026
     expect(progress.expectedPointsToDate).toBeGreaterThan(0);
     expect(progress.expectedPointsToDate).toBeLessThan(ANNUAL_MINIMUM_POINTS);
 

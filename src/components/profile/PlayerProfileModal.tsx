@@ -1,7 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import {
   Bike,
+  CheckCircle2,
   Footprints,
+  KeyRound,
   Target,
   TrendingDown,
   TrendingUp,
@@ -13,8 +15,10 @@ import {
   ANNUAL_MINIMUM_POINTS,
   computePlayerProfileStats,
   formatDisplayDate,
+  isDecemberAllowedForSeason,
 } from '../../engine/scoring';
 import type { ActivityType } from '../../types/odisea';
+import { hashPin, verifyPin } from '../../utils/pin';
 import { ActivityTypeIcon, LaurelIcon } from '../icons/OdiseaIcons';
 
 interface PlayerProfileModalProps {
@@ -28,8 +32,15 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
   playerId,
   onClose,
 }) => {
-  const { state, individualStandings, seasonProgress } = useOdisea();
+  const { state, currentPlayer, individualStandings, seasonProgress, updatePlayer } = useOdisea();
   const [selectedMonthIdx, setSelectedMonthIdx] = useState<number | null>(null);
+  const [showPinForm, setShowPinForm] = useState(false);
+  const [currentPinInput, setCurrentPinInput] = useState('');
+  const [newPinInput, setNewPinInput] = useState('');
+  const [confirmPinInput, setConfirmPinInput] = useState('');
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [pinSaved, setPinSaved] = useState(false);
+  const [savingPin, setSavingPin] = useState(false);
 
   const stats = useMemo(() => {
     if (!playerId || !state) return null;
@@ -45,12 +56,48 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
   if (!playerId || !stats || !seasonProgress) return null;
 
   const { standing } = stats;
+  const isOwnProfile = currentPlayer?.id === standing.player.id;
   const maxMonthPts = Math.max(
     40,
     ...stats.monthlyEvolution.map((m) => m.activityPoints + m.bonusPoints)
   );
   const activeMonthPoint =
     selectedMonthIdx !== null ? stats.monthlyEvolution[selectedMonthIdx] : null;
+  const decAllowed = state ? isDecemberAllowedForSeason(state.season.year) : false;
+
+  const handleChangeOwnPin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPinError(null);
+    setPinSaved(false);
+
+    if (!verifyPin(currentPinInput, standing.player.pin_hash)) {
+      setPinError('Tu PIN actual no coincide.');
+      return;
+    }
+    if (!/^\d{4}$/.test(newPinInput.trim())) {
+      setPinError('El nuevo PIN debe tener exactamente 4 números.');
+      return;
+    }
+    if (newPinInput.trim() !== confirmPinInput.trim()) {
+      setPinError('La confirmación del nuevo PIN no coincide.');
+      return;
+    }
+
+    setSavingPin(true);
+    try {
+      await updatePlayer({
+        ...standing.player,
+        pin_hash: hashPin(newPinInput.trim()),
+      });
+      setCurrentPinInput('');
+      setNewPinInput('');
+      setConfirmPinInput('');
+      setPinSaved(true);
+      setShowPinForm(false);
+    } finally {
+      setSavingPin(false);
+    }
+  };
 
   return (
     <div
@@ -106,6 +153,87 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
         </div>
 
         <div className="p-5 space-y-4">
+          {/* Autogestión de PIN personal (solo visible en tu propio perfil) */}
+          {isOwnProfile && (
+            <div className="odisea-card rounded-2xl p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#F4F4F2]">
+                  <KeyRound className="w-4 h-4 text-[#D4AF37]" />
+                  Mi PIN de acceso personal
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowPinForm((prev) => !prev);
+                    setPinError(null);
+                    setPinSaved(false);
+                  }}
+                  className="px-3 py-1 rounded-lg bg-[#0E1014] border border-[#C9A45C]/45 text-[11px] font-semibold text-[#F5DFA0] hover:border-[#D4AF37] transition-colors"
+                >
+                  {showPinForm ? 'Cancelar' : 'Cambiar mi PIN'}
+                </button>
+              </div>
+
+              {pinSaved && (
+                <p className="text-[11px] text-emerald-400 flex items-center gap-1.5">
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                  Tu PIN personal se actualizó correctamente.
+                </p>
+              )}
+
+              {showPinForm && (
+                <form onSubmit={handleChangeOwnPin} className="space-y-2.5 pt-1 animate-fade-up">
+                  <div className="grid grid-cols-3 gap-2">
+                    <div>
+                      <label className="block text-[10px] text-[#9CA3AF] mb-1">PIN actual</label>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={4}
+                        placeholder="••••"
+                        value={currentPinInput}
+                        onChange={(e) => setCurrentPinInput(e.target.value.replace(/\D/g, ''))}
+                        className="w-full rounded-lg bg-[#0E1014] border border-[#262B36] focus:border-[#D4AF37] px-2.5 py-2 text-center text-sm tracking-[0.25em] text-[#F4F4F2] tabular-nums focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-[#9CA3AF] mb-1">Nuevo PIN</label>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={4}
+                        placeholder="••••"
+                        value={newPinInput}
+                        onChange={(e) => setNewPinInput(e.target.value.replace(/\D/g, ''))}
+                        className="w-full rounded-lg bg-[#0E1014] border border-[#262B36] focus:border-[#D4AF37] px-2.5 py-2 text-center text-sm tracking-[0.25em] text-[#F4F4F2] tabular-nums focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[10px] text-[#9CA3AF] mb-1">Repetir</label>
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={4}
+                        placeholder="••••"
+                        value={confirmPinInput}
+                        onChange={(e) => setConfirmPinInput(e.target.value.replace(/\D/g, ''))}
+                        className="w-full rounded-lg bg-[#0E1014] border border-[#262B36] focus:border-[#D4AF37] px-2.5 py-2 text-center text-sm tracking-[0.25em] text-[#F4F4F2] tabular-nums focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                  {pinError && <p className="text-[11px] text-[#FCA5A5]">{pinError}</p>}
+                  <button
+                    type="submit"
+                    disabled={savingPin}
+                    className="w-full py-2 rounded-xl bg-[#D4AF37] hover:bg-[#E2BE4C] text-[#0E1014] text-xs font-bold transition-colors"
+                  >
+                    {savingPin ? 'Guardando PIN...' : 'Guardar nuevo PIN'}
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
+
           {/* KPIs principales: Total, Proyección Anual y Bonos */}
           <div className="grid grid-cols-3 gap-2.5">
             <div className="odisea-card rounded-xl p-3 text-center">
@@ -199,11 +327,11 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
             </div>
           </div>
 
-          {/* Gráfico de evolución mensual (Ene–Nov) */}
+          {/* Gráfico de evolución mensual */}
           <div className="odisea-card rounded-2xl p-4">
             <div className="flex items-center justify-between mb-3">
               <h3 className="font-epic text-xs font-bold uppercase tracking-[0.14em] text-[#C9A45C]">
-                Evolución Mensual (Ene–Nov)
+                Evolución Mensual ({decAllowed ? 'Ene–Dic' : 'Ene–Nov'})
               </h3>
               <span className="text-[11px] text-[#9CA3AF] tabular-nums">
                 {activeMonthPoint
@@ -214,7 +342,11 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-11 gap-1.5 items-end h-36 pt-3">
+            <div
+              className={`grid gap-1.5 items-end h-36 pt-3 ${
+                stats.monthlyEvolution.length === 12 ? 'grid-cols-12' : 'grid-cols-11'
+              }`}
+            >
               {stats.monthlyEvolution.map((m, idx) => {
                 const totalM = m.activityPoints + m.bonusPoints;
                 const heightPct = totalM > 0 ? Math.max(8, Math.round((totalM / maxMonthPts) * 100)) : 3;

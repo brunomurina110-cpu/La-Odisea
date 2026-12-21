@@ -2,8 +2,9 @@ import React, { useMemo, useState } from 'react';
 import { Award, CheckCircle2, Lock, RotateCcw, ShieldCheck } from 'lucide-react';
 import { useOdisea } from '../../context/OdiseaContext';
 import {
-  COMPETITION_MONTHS,
   computeMonthlyStandings,
+  getSeasonMonths,
+  isDecemberAllowedForSeason,
   MONTHLY_BONUS_POINTS,
 } from '../../engine/scoring';
 import { LaurelIcon } from '../icons/OdiseaIcons';
@@ -42,7 +43,10 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
 
   if (!state || !seasonProgress) return null;
 
-  const monthMeta = COMPETITION_MONTHS.find((m) => m.month === selectedMonth)!;
+  const seasonMonths = getSeasonMonths(state.season.year);
+  const decAllowed = isDecemberAllowedForSeason(state.season.year);
+  const monthMeta =
+    seasonMonths.find((m) => m.month === selectedMonth) ?? seasonMonths[seasonMonths.length - 1];
   const existingBonus = state.monthly_bonuses.find(
     (b) => b.year === state.season.year && b.month === selectedMonth
   );
@@ -88,14 +92,14 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
             Carrera Mensual · Bonus +{MONTHLY_BONUS_POINTS}
           </h1>
           <p className="text-xs text-[#9CA3AF]">
-            Solo suman actividades y desafíos de ese mes calendario (Ene–Nov)
+            Solo suman actividades y desafíos de ese mes calendario ({decAllowed ? 'Ene–Dic 2026 prueba' : 'Ene–Nov'})
           </p>
         </div>
       </div>
 
-      {/* Selector horizontal de meses (Ene–Nov) */}
+      {/* Selector horizontal de meses */}
       <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-1 -mx-1 px-1">
-        {COMPETITION_MONTHS.map((m) => {
+        {seasonMonths.map((m) => {
           const isSelected = m.month === selectedMonth;
           const isClosed = state.monthly_bonuses.some(
             (b) => b.year === state.season.year && b.month === m.month
@@ -340,7 +344,7 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
             </h2>
           </div>
           <span className="text-[11px] text-[#C9A45C] font-semibold tabular-nums">
-            {state.monthly_bonuses.filter((b) => b.year === state.season.year).length} / 11 cerrados
+            {state.monthly_bonuses.filter((b) => b.year === state.season.year).length} / {seasonMonths.length} cerrados
           </span>
         </div>
 
@@ -364,7 +368,7 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
         )}
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          {COMPETITION_MONTHS.map((m) => {
+          {seasonMonths.map((m) => {
             const bonus = state.monthly_bonuses.find(
               (b) => b.year === state.season.year && b.month === m.month
             );

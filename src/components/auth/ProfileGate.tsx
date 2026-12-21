@@ -46,7 +46,9 @@ export const ProfileGate: React.FC = () => {
           LA ODISEA
         </h1>
         <p className="text-xs uppercase tracking-[0.22em] text-[#C9A45C] mt-1">
-          Temporada {state.season.year} · Ene — Nov
+          {state.season.year === 2026
+            ? 'Pretemporada 2026 · Prueba Dic'
+            : `Temporada ${state.season.year} · Ene — Nov`}
         </p>
         <div className="greek-divider mt-5 mb-6" />
       </div>

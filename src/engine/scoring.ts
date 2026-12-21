@@ -33,6 +33,32 @@ export const COMPETITION_MONTHS = [
   { month: 11, name: 'Noviembre', short: 'Nov' },
 ] as const;
 
+export const DECEMBER_TEST_MONTH = {
+  month: 12,
+  name: 'Diciembre (Prueba)',
+  short: 'Dic',
+} as const;
+
+/**
+ * Diciembre 2026 queda habilitado para pruebas previas al inicio oficial en 2027.
+ * A partir de la temporada oficial 2027, la ventana es estrictamente 1 Ene – 30 Nov.
+ */
+export function isDecemberAllowedForSeason(seasonYear: number): boolean {
+  return seasonYear === 2026;
+}
+
+export function getMaxCompetitionMonth(seasonYear: number): number {
+  return isDecemberAllowedForSeason(seasonYear) ? 12 : 11;
+}
+
+export function getSeasonMonths(
+  seasonYear: number
+): ReadonlyArray<{ month: number; name: string; short: string }> {
+  return isDecemberAllowedForSeason(seasonYear)
+    ? [...COMPETITION_MONTHS, DECEMBER_TEST_MONTH]
+    : COMPETITION_MONTHS;
+}
+
 export const ACTIVITY_META: Record<
   ActivityType,
   {
@@ -210,14 +236,16 @@ export function parseIsoDate(dateStr: string): { year: number; month: number; da
 }
 
 /**
- * Valida estrictamente que la fecha pertenezca a la ventana de competencia:
- * 1 de enero al 30 de noviembre del año de temporada. Diciembre SIEMPRE queda excluido.
+ * Valida la ventana de competencia:
+ * - Temporada oficial (2027+): estrictamente 1 de enero al 30 de noviembre (Diciembre excluido).
+ * - Temporada de prueba 2026: habilita también diciembre 2026 para probar antes del arranque 2027.
  */
 export function isValidCompetitionDate(dateStr: string, seasonYear: number): boolean {
   const parsed = parseIsoDate(dateStr);
   if (!parsed) return false;
   if (parsed.year !== seasonYear) return false;
-  return parsed.month >= 1 && parsed.month <= 11;
+  const maxMonth = getMaxCompetitionMonth(seasonYear);
+  return parsed.month >= 1 && parsed.month <= maxMonth;
 }
 
 export function formatIsoDate(date: Date): string {
@@ -240,7 +268,7 @@ export function isLeapYear(year: number): boolean {
 }
 
 /**
- * Calcula el progreso de la temporada (1 Ene – 30 Nov) y el objetivo proporcional esperado
+ * Calcula el progreso de la temporada y el objetivo proporcional esperado
  * para determinar si cada jugador va "Al día", "Adelantado +X pts" o "Atrasado -X pts".
  */
 export function getSeasonProgress(
@@ -248,20 +276,24 @@ export function getSeasonProgress(
   referenceDateStr: string | null,
   now: Date = new Date()
 ): SeasonProgress {
+  const decAllowed = isDecemberAllowedForSeason(seasonYear);
+  const maxMonth = getMaxCompetitionMonth(seasonYear);
   const effectiveStr = referenceDateStr ?? formatIsoDate(now);
   const parsed = parseIsoDate(effectiveStr) ?? {
     year: seasonYear,
-    month: Math.min(11, now.getMonth() + 1),
+    month: Math.min(maxMonth, now.getMonth() + 1),
     day: now.getDate(),
   };
 
   const seasonStartUtc = Date.UTC(seasonYear, 0, 1); // 1 enero
-  const seasonEndUtc = Date.UTC(seasonYear, 10, 30); // 30 noviembre
+  const seasonEndUtc = decAllowed
+    ? Date.UTC(seasonYear, 11, 31) // 31 diciembre (modo prueba 2026)
+    : Date.UTC(seasonYear, 10, 30); // 30 noviembre (temporada oficial 2027+)
   const msPerDay = 86_400_000;
   const totalSeasonDays = Math.round((seasonEndUtc - seasonStartUtc) / msPerDay) + 1;
 
   const currentUtc = Date.UTC(parsed.year, parsed.month - 1, parsed.day);
-  const isDecemberNow = parsed.month === 12 && parsed.year === seasonYear;
+  const isDecemberNow = !decAllowed && parsed.month === 12 && parsed.year === seasonYear;
 
   let elapsedDays: number;
   let daysRemaining: number;
@@ -282,7 +314,7 @@ export function getSeasonProgress(
   const expectedPointsToDate = Math.round(
     (ANNUAL_MINIMUM_POINTS * elapsedDays) / totalSeasonDays
   );
-  const currentMonth = Math.min(11, Math.max(1, parsed.month));
+  const currentMonth = Math.min(maxMonth, Math.max(1, parsed.month));
   const progressPct = Math.round((elapsedDays / totalSeasonDays) * 1000) / 10;
 
   return {
@@ -314,10 +346,11 @@ export function computeIndividualStandings(
 ): IndividualStanding[] {
   const teamMap = new Map(teams.map((t) => [t.id, t]));
   const seasonProgress = getSeasonProgress(seasonYear, referenceDateStr, now);
+  const maxMonth = getMaxCompetitionMonth(seasonYear);
 
   const validActivities = activities.filter((a) => isValidCompetitionDate(a.date, seasonYear));
   const validBonuses = monthlyBonuses.filter(
-    (b) => b.year === seasonYear && b.month >= 1 && b.month <= 11
+    (b) => b.year === seasonYear && b.month >= 1 && b.month <= maxMonth
   );
 
   const rawRows = players.map((player) => {
@@ -365,7 +398,6 @@ export function computeIndividualStandings(
     };
   });
 
-  // Ordenar por puntaje total descendente, luego por nombre para orden estable visual
   rawRows.sort((a, b) => {
     if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
     return a.player.name.localeCompare(b.player.name, 'es');
@@ -374,7 +406,6 @@ export function computeIndividualStandings(
   const minScore = rawRows.length > 0 ? rawRows[rawRows.length - 1].totalPoints : 0;
 
   return rawRows.map((row, idx) => {
-    // Ranking estándar de competencia (si hay empate en 3°, ambos son 3° y el siguiente es 5°)
     let rank = idx + 1;
     if (idx > 0 && rawRows[idx - 1].totalPoints === row.totalPoints) {
       let firstSameIdx = idx - 1;
@@ -389,7 +420,6 @@ export function computeIndividualStandings(
       .map((other) => other.player.id);
     const isTied = tiedWithIds.length > 0;
 
-    // Zonas de premio / castigo
     let zone: IndividualStanding['zone'] = 'neutral';
     if (rank === 1) {
       zone = 'gold';
@@ -475,7 +505,7 @@ export function computeConstructorStandings(
 }
 
 /**
- * Calcula el ranking exclusivo de un mes calendario (1=Ene .. 11=Nov).
+ * Calcula el ranking exclusivo de un mes calendario.
  * REGLA CLAVE: Solo computa actividades y desafíos cargados en ese mes.
  * Los bonos mensuales de +10 pts NO alteran el ranking mensual de ningún mes.
  */
@@ -603,7 +633,8 @@ export function computePlayerProfileStats(
   }
 
   let cumulative = 0;
-  const monthlyEvolution: PlayerMonthlyEvolution[] = COMPETITION_MONTHS.map((m) => {
+  const seasonMonths = getSeasonMonths(seasonYear);
+  const monthlyEvolution: PlayerMonthlyEvolution[] = seasonMonths.map((m) => {
     const mActs = playerActivities.filter((a) => {
       const parsed = parseIsoDate(a.date);
       return parsed?.month === m.month;

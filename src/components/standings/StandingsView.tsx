@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
 import { ChevronRight, Clock, Shield, TrendingDown, TrendingUp, Users } from 'lucide-react';
 import { useOdisea } from '../../context/OdiseaContext';
-import { ANNUAL_MINIMUM_POINTS, COMPETITION_MONTHS } from '../../engine/scoring';
+import {
+  ANNUAL_MINIMUM_POINTS,
+  getSeasonMonths,
+  isDecemberAllowedForSeason,
+} from '../../engine/scoring';
 import type { ConstructorStanding, IndividualStanding } from '../../types/odisea';
 import {
   GrillFireIcon,
@@ -31,9 +35,11 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
 
   if (!seasonProgress) return null;
 
-  const currentMonthMeta = COMPETITION_MONTHS.find(
+  const seasonMonths = getSeasonMonths(seasonProgress.seasonYear);
+  const currentMonthMeta = seasonMonths.find(
     (m) => m.month === seasonProgress.currentMonth
   );
+  const isDecTestSeason = isDecemberAllowedForSeason(seasonProgress.seasonYear);
   const monthLeader = currentMonthStandings[0];
   const hasMonthLeaderTie =
     monthLeader && monthLeader.isTied && monthLeader.monthlyPoints > 0;
@@ -54,7 +60,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
           <div>
             <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C9A45C]">
               <Clock className="w-3.5 h-3.5" />
-              Cuenta regresiva al 30 Nov
+              {isDecTestSeason ? 'Prueba Dic 2026 · al 31 Dic' : 'Cuenta regresiva al 30 Nov'}
             </div>
             <div className="mt-1.5 flex items-baseline gap-2">
               <span className="font-epic text-3xl font-bold text-[#F4F4F2] tabular-nums leading-none">
