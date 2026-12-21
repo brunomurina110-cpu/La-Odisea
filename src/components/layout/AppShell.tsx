@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Activity as ActivityFeedIcon,
+  BarChart3,
   Bell,
   BellRing,
   CalendarRange,
@@ -8,9 +9,12 @@ import {
   Download,
   LogOut,
   Plus,
+  RefreshCw,
   ScrollText,
+  Send,
   ShieldCheck,
   Trophy,
+  User,
   X,
 } from 'lucide-react';
 import { useOdisea } from '../../context/OdiseaContext';
@@ -26,6 +30,8 @@ interface AppShellProps {
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
   onOpenProfile: (playerId: string) => void;
+  onOpenRules: () => void;
+  onOpenAdmin: () => void;
   children: React.ReactNode;
 }
 
@@ -33,6 +39,8 @@ export const AppShell: React.FC<AppShellProps> = ({
   activeTab,
   onTabChange,
   onOpenProfile,
+  onOpenRules,
+  onOpenAdmin,
   children,
 }) => {
   const {
@@ -43,12 +51,20 @@ export const AppShell: React.FC<AppShellProps> = ({
     notifications,
     unreadNotificationsCount,
     notificationPermission,
+    pushStatus,
+    pushStatusDetail,
     enableBrowserNotifications,
+    sendDeviceTestPush,
     markAllNotificationsRead,
   } = useOdisea();
 
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
+
+  const isBrunoAdmin = Boolean(
+    currentPlayer?.is_admin || currentPlayer?.nickname.toLowerCase() === 'bruno'
+  );
 
   useEffect(() => {
     const handler = (event: Event) => {
@@ -75,22 +91,22 @@ export const AppShell: React.FC<AppShellProps> = ({
     { id: 'meses', label: 'Meses', icon: <CalendarRange className="w-5 h-5" /> },
     { id: 'cargar', label: 'Cargar', icon: <Plus className="w-5 h-5 stroke-[2.5]" />, accent: true },
     { id: 'feed', label: 'Feed', icon: <ActivityFeedIcon className="w-5 h-5" /> },
-    { id: 'reglas', label: 'Reglas', icon: <ScrollText className="w-5 h-5" /> },
+    { id: 'stats', label: 'Stats', icon: <BarChart3 className="w-5 h-5" /> },
   ];
 
   return (
     <div className="min-h-dvh flex flex-col">
-      {/* Header superior minimalista con padding seguro para notch / status bar iOS */}
+      {/* Header superior con padding seguro para notch / status bar iOS */}
       <header className="sticky top-0 z-30 pt-safe bg-[#0E1014]/92 backdrop-blur-md border-b border-[#262B36]/80">
         <div className="max-w-xl mx-auto px-4 h-14 flex items-center justify-between gap-2 relative">
           <button
             type="button"
             onClick={() => onTabChange('tablas')}
-            className="flex items-center gap-2.5 text-left"
+            className="flex items-center gap-2.5 text-left min-w-0"
           >
             <OdiseaEmblem className="w-8 h-8 shrink-0" />
-            <div>
-              <span className="font-epic text-base font-bold tracking-[0.12em] text-[#F4F4F2] block leading-none">
+            <div className="min-w-0">
+              <span className="font-epic text-base font-bold tracking-[0.12em] text-[#F4F4F2] block leading-none truncate">
                 LA ODISEA
               </span>
               <span className="text-[10px] uppercase tracking-[0.18em] text-[#C9A45C] block mt-0.5">
@@ -99,35 +115,30 @@ export const AppShell: React.FC<AppShellProps> = ({
             </div>
           </button>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             {installPrompt && (
               <button
                 type="button"
                 onClick={handleInstall}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1E3A5F]/60 border border-[#3B82F6]/40 text-[11px] font-semibold text-[#F4F4F2] hover:bg-[#1E3A5F] transition-colors"
+                className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-[#1E3A5F]/60 border border-[#3B82F6]/40 text-[11px] font-semibold text-[#F4F4F2] hover:bg-[#1E3A5F] transition-colors"
                 title="Instalar en la pantalla de inicio"
               >
                 <Download className="w-3.5 h-3.5 text-[#3B82F6]" />
-                <span className="hidden xs:inline">Instalar</span>
               </button>
             )}
 
-            {isAdminUnlocked && (
-              <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-[#C9A45C]/15 border border-[#C9A45C]/40 text-[10px] font-semibold text-[#D4AF37]">
-                <ShieldCheck className="w-3 h-3" />
-                Admin
-              </span>
-            )}
-
-            {/* Campana de notificaciones en tiempo real */}
+            {/* Campana de notificaciones push */}
             <button
               type="button"
-              onClick={() => setNotifOpen((prev) => !prev)}
+              onClick={() => {
+                setNotifOpen((prev) => !prev);
+                setUserMenuOpen(false);
+              }}
               aria-label="Notificaciones"
               title="Notificaciones de nuevas cargas"
               className="relative p-2 rounded-xl bg-[#171A21] border border-[#262B36] hover:border-[#C9A45C]/50 text-[#9CA3AF] hover:text-[#F4F4F2] transition-colors"
             >
-              {notificationPermission === 'granted' ? (
+              {pushStatus === 'ready' ? (
                 <BellRing className="w-4 h-4 text-[#C9A45C]" />
               ) : (
                 <Bell className="w-4 h-4" />
@@ -139,17 +150,44 @@ export const AppShell: React.FC<AppShellProps> = ({
               )}
             </button>
 
+            {/* Botón de Reglas al lado del usuario */}
+            <button
+              type="button"
+              onClick={() => {
+                setNotifOpen(false);
+                setUserMenuOpen(false);
+                onOpenRules();
+              }}
+              aria-label="Ver reglamento"
+              title="Reglamento oficial"
+              className="p-2 rounded-xl bg-[#171A21] border border-[#262B36] hover:border-[#C9A45C]/50 text-[#C9A45C] hover:text-[#F5DFA0] transition-colors"
+            >
+              <ScrollText className="w-4 h-4" />
+            </button>
+
+            {/* Pill de usuario (para Bruno abre menú rápido con Panel Admin + Mi Perfil) */}
             {currentPlayer ? (
               <button
                 type="button"
-                onClick={() => onOpenProfile(currentPlayer.id)}
-                className="inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-[#171A21] border border-[#262B36] hover:border-[#C9A45C]/50 transition-colors"
-                title="Ver mi perfil y cambiar mi PIN"
+                onClick={() => {
+                  setNotifOpen(false);
+                  if (isBrunoAdmin) {
+                    setUserMenuOpen((prev) => !prev);
+                  } else {
+                    onOpenProfile(currentPlayer.id);
+                  }
+                }}
+                className={`inline-flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-full bg-[#171A21] border transition-colors ${
+                  isAdminUnlocked
+                    ? 'border-[#D4AF37]/70'
+                    : 'border-[#262B36] hover:border-[#C9A45C]/50'
+                }`}
+                title={isBrunoAdmin ? 'Perfil y Panel de Admin' : 'Ver mi perfil y cambiar mi PIN'}
               >
                 <span className="w-6 h-6 rounded-full bg-[#C9A45C]/20 border border-[#C9A45C]/50 text-[10px] font-bold text-[#F4F4F2] flex items-center justify-center">
                   {currentPlayer.initials}
                 </span>
-                <span className="text-xs font-medium text-[#F4F4F2] max-w-[72px] truncate">
+                <span className="text-xs font-medium text-[#F4F4F2] max-w-[68px] truncate">
                   {currentPlayer.nickname}
                 </span>
               </button>
@@ -163,7 +201,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               </button>
             )}
 
-            {currentPlayer && (
+            {currentPlayer && !isBrunoAdmin && (
               <button
                 type="button"
                 onClick={logout}
@@ -176,12 +214,52 @@ export const AppShell: React.FC<AppShellProps> = ({
             )}
           </div>
 
-          {/* Panel desplegable de Notificaciones */}
+          {/* Menú desplegable de Bruno (en el pill de usuario: Panel Admin + Mi Perfil + Salir) */}
+          {userMenuOpen && currentPlayer && isBrunoAdmin && (
+            <div className="absolute right-4 top-full mt-1.5 w-52 rounded-2xl bg-[#171A21] border border-[#262B36] shadow-2xl p-1.5 z-50 animate-fade-up">
+              <button
+                type="button"
+                onClick={() => {
+                  setUserMenuOpen(false);
+                  onOpenAdmin();
+                }}
+                className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-bold text-[#F5DFA0] hover:bg-[#D4AF37]/15 flex items-center gap-2.5 transition-colors"
+              >
+                <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
+                Panel de Admin
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setUserMenuOpen(false);
+                  onOpenProfile(currentPlayer.id);
+                }}
+                className="w-full px-3 py-2.5 rounded-xl text-left text-xs font-medium text-[#F4F4F2] hover:bg-[#0E1014]/70 flex items-center gap-2.5 transition-colors"
+              >
+                <User className="w-4 h-4 text-[#9CA3AF]" />
+                Mi Perfil y PIN
+              </button>
+              <div className="my-1 border-t border-[#262B36]" />
+              <button
+                type="button"
+                onClick={() => {
+                  setUserMenuOpen(false);
+                  logout();
+                }}
+                className="w-full px-3 py-2 rounded-xl text-left text-xs font-medium text-[#9CA3AF] hover:text-[#FCA5A5] hover:bg-[#0E1014]/70 flex items-center gap-2.5 transition-colors"
+              >
+                <LogOut className="w-4 h-4" />
+                Cambiar de usuario
+              </button>
+            </div>
+          )}
+
+          {/* Panel desplegable de Notificaciones + diagnóstico y prueba de push */}
           {notifOpen && (
             <div className="absolute right-4 top-full mt-1.5 w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-[#171A21] border border-[#262B36] shadow-2xl p-3.5 space-y-3 z-50 animate-fade-up">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-epic text-xs font-bold uppercase tracking-[0.14em] text-[#D4AF37]">
-                  Notificaciones en vivo
+                  Notificaciones Push
                 </span>
                 <div className="flex items-center gap-2">
                   {unreadNotificationsCount > 0 && (
@@ -205,37 +283,74 @@ export const AppShell: React.FC<AppShellProps> = ({
                 </div>
               </div>
 
-              {/* Botón de activación de alertas del dispositivo */}
+              {/* Estado real de suscripción Push del celular */}
               {notificationPermission === 'default' && (
                 <button
                   type="button"
-                  onClick={() => void enableBrowserNotifications()}
-                  className="w-full py-2 px-3 rounded-xl bg-[#D4AF37] hover:bg-[#E2BE4C] text-[#0E1014] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  onClick={() => void enableBrowserNotifications(false)}
+                  className="w-full py-2.5 px-3 rounded-xl bg-[#D4AF37] hover:bg-[#E2BE4C] text-[#0E1014] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <BellRing className="w-3.5 h-3.5" />
-                  Activar avisos en este dispositivo
+                  Activar avisos en este celular
                 </button>
               )}
 
               {notificationPermission === 'granted' && (
-                <p className="text-[11px] text-emerald-400">
-                  Avisos activados · te notificaremos cada vez que alguien cargue una actividad.
-                </p>
+                <div className="rounded-xl bg-[#0E1014] border border-[#262B36] p-2.5 space-y-2">
+                  <p
+                    className={`text-[11px] font-medium ${
+                      pushStatus === 'ready'
+                        ? 'text-emerald-400'
+                        : pushStatus === 'error'
+                          ? 'text-[#FCA5A5]'
+                          : 'text-amber-300'
+                    }`}
+                  >
+                    {pushStatus === 'ready'
+                      ? 'Celular vinculado a Push en segundo plano ✓'
+                      : pushStatusDetail || 'Falta vincular este celular para push en segundo plano.'}
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      onClick={() => void enableBrowserNotifications(true)}
+                      className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#171A21] border border-[#262B36] hover:border-[#C9A45C] text-[11px] font-semibold text-[#F4F4F2] inline-flex items-center justify-center gap-1"
+                    >
+                      <RefreshCw className="w-3 h-3 text-[#C9A45C]" />
+                      Re-vincular
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void sendDeviceTestPush()}
+                      className="flex-1 py-1.5 px-2.5 rounded-lg bg-[#D4AF37]/16 border border-[#D4AF37]/45 text-[11px] font-semibold text-[#F5DFA0] inline-flex items-center justify-center gap-1"
+                    >
+                      <Send className="w-3 h-3" />
+                      Probar push
+                    </button>
+                  </div>
+                </div>
               )}
 
               {notificationPermission === 'denied' && (
                 <p className="text-[11px] text-[#FCA5A5]">
-                  Notificaciones bloqueadas en el navegador. Habilitalas desde la configuración del
-                  sitio para recibir alertas del sistema.
+                  Notificaciones bloqueadas en el celular. Habilitalas desde Ajustes / Safari /
+                  Chrome para este sitio.
+                </p>
+              )}
+
+              {notificationPermission === 'unsupported' && (
+                <p className="text-[11px] text-amber-300">
+                  En iPhone primero tocá Compartir → «Agregar a pantalla de inicio» y abrí LA
+                  ODISEA desde ese ícono para activar notificaciones.
                 </p>
               )}
 
               {notifications.length === 0 ? (
-                <p className="text-xs text-[#9CA3AF] py-3 text-center">
-                  Todavía no llegaron nuevas cargas de tus amigos en esta sesión.
+                <p className="text-xs text-[#9CA3AF] py-2 text-center">
+                  Sin avisos nuevos en esta sesión.
                 </p>
               ) : (
-                <div className="max-h-60 overflow-y-auto divide-y divide-[#262B36]">
+                <div className="max-h-56 overflow-y-auto divide-y divide-[#262B36]">
                   {notifications.map((n) => (
                     <button
                       key={n.id}

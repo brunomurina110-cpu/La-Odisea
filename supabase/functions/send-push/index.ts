@@ -1,6 +1,6 @@
 // Supabase Edge Function: send-push
-// Envía notificaciones Web Push en segundo plano (incluso con el celular bloqueado o la app cerrada)
-// a todos los usuarios suscriptos cuando alguien carga una nueva actividad en LA ODISEA.
+// Envía notificaciones Web Push reales en segundo plano (Android + iPhone PWA)
+// con TTL alto, urgency: 'high', limpieza de suscripciones muertas y soporte de prueba por dispositivo.
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
@@ -49,8 +49,42 @@ Deno.serve(async (req: Request) => {
     webpush.setVapidDetails(vapidSubject, vapidPublicKey, vapidPrivateKey);
 
     const body = await req.json();
-    // Soporta invocación directa desde la app ({ activity }) o Database Webhook ({ record })
+    const supabase = createClient(supabaseUrl, serviceRoleKey);
+
+    // Modo prueba directa para verificar que un dispositivo específico recibe Web Push
+    if (body.testEndpoint) {
+      const { data: sub } = await supabase
+        .from('push_subscriptions')
+        .select('endpoint, p256dh, auth')
+        .eq('endpoint', body.testEndpoint)
+        .maybeSingle();
+
+      if (!sub) {
+        return new Response(
+          JSON.stringify({ ok: false, error: 'Este dispositivo no está registrado en push_subscriptions.' }),
+          { status: 404, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+        );
+      }
+
+      await webpush.sendNotification(
+        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+        JSON.stringify({
+          title: 'LA ODISEA · Notificaciones activas',
+          body: 'Este celular ya recibe avisos en segundo plano cuando alguien cargue una foto.',
+          tag: `odisea-test-${Date.now()}`,
+          url: 'https://brunomurina110-cpu.github.io/La-Odisea/',
+        }),
+        { TTL: 86400, urgency: 'high' }
+      );
+
+      return new Response(JSON.stringify({ ok: true, sent: 1 }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
+
+    // Soporta invocación directa desde la app ({ activity, senderEndpoint }) o Database Webhook ({ record })
     const activity: ActivityPayload | undefined = body.activity ?? body.record;
+    const senderEndpoint: string | undefined = body.senderEndpoint;
 
     if (!activity || !activity.player_id) {
       return new Response(
@@ -59,9 +93,7 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const supabase = createClient(supabaseUrl, serviceRoleKey);
-
-    const [{ data: author }, { data: subscriptions, error: subErr }] = await Promise.all([
+    const [{ data: author }, { data: allSubs, error: subErr }] = await Promise.all([
       supabase
         .from('players')
         .select('nickname, name')
@@ -69,14 +101,24 @@ Deno.serve(async (req: Request) => {
         .maybeSingle(),
       supabase
         .from('push_subscriptions')
-        .select('endpoint, p256dh, auth, player_id')
-        .neq('player_id', activity.player_id),
+        .select('endpoint, p256dh, auth, player_id'),
     ]);
 
     if (subErr) throw subErr;
-    if (!subscriptions || subscriptions.length === 0) {
+
+    // Excluir el dispositivo que acaba de subir (si viene senderEndpoint) o al mismo jugador
+    const targets = (allSubs ?? []).filter((sub) =>
+      senderEndpoint ? sub.endpoint !== senderEndpoint : sub.player_id !== activity.player_id
+    );
+
+    if (targets.length === 0) {
       return new Response(
-        JSON.stringify({ ok: true, sent: 0, message: 'No hay otros dispositivos suscriptos aún.' }),
+        JSON.stringify({
+          ok: true,
+          sent: 0,
+          totalSubscriptions: (allSubs ?? []).length,
+          message: 'No hay otros dispositivos suscriptos aún.',
+        }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
       );
     }
@@ -89,29 +131,32 @@ Deno.serve(async (req: Request) => {
     const notificationPayload = JSON.stringify({
       title: `LA ODISEA · ${authorName} (${ptsText})`,
       body: `${actLabel}${kmText} · Tocá para ver la foto en el Feed`,
-      tag: activity.id || `odisea-${Date.now()}`,
+      tag: `${activity.id || 'odisea'}-${Date.now()}`,
       url: 'https://brunomurina110-cpu.github.io/La-Odisea/',
     });
 
     const expiredEndpoints: string[] = [];
+    const errors: string[] = [];
     let sent = 0;
 
     await Promise.all(
-      subscriptions.map(async (sub) => {
+      targets.map(async (sub) => {
         try {
           await webpush.sendNotification(
             {
               endpoint: sub.endpoint,
               keys: { p256dh: sub.p256dh, auth: sub.auth },
             },
-            notificationPayload
+            notificationPayload,
+            { TTL: 86400, urgency: 'high' }
           );
           sent += 1;
         } catch (err: unknown) {
-          const statusCode = (err as { statusCode?: number })?.statusCode;
-          // 404 / 410 = suscripción expirada o desinstalada -> limpiarla automáticamente
-          if (statusCode === 404 || statusCode === 410) {
+          const e = err as { statusCode?: number; body?: string; message?: string };
+          if (e.statusCode === 404 || e.statusCode === 410) {
             expiredEndpoints.push(sub.endpoint);
+          } else {
+            errors.push(`${sub.player_id}: ${e.statusCode ?? ''} ${e.body || e.message || String(err)}`);
           }
         }
       })
@@ -122,7 +167,13 @@ Deno.serve(async (req: Request) => {
     }
 
     return new Response(
-      JSON.stringify({ ok: true, sent, cleaned: expiredEndpoints.length }),
+      JSON.stringify({
+        ok: true,
+        sent,
+        targets: targets.length,
+        cleaned: expiredEndpoints.length,
+        errors,
+      }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );
   } catch (err) {

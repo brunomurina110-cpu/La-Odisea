@@ -28,7 +28,8 @@ export interface OdiseaRepository {
   updateTeam(team: Team): Promise<Team>;
   updateSeasonConfig(season: SeasonConfig): Promise<SeasonConfig>;
   savePushSubscription(sub: StoredPushSubscription): Promise<void>;
-  triggerActivityPush(activity: Activity): Promise<void>;
+  triggerActivityPush(activity: Activity, senderEndpoint?: string | null): Promise<void>;
+  sendTestPush(endpoint: string): Promise<{ ok: boolean; error?: string }>;
   resetToDemo(): Promise<OdiseaState>;
   subscribe(
     onExternalChange: () => void,
@@ -151,8 +152,12 @@ class LocalStorageRepository implements OdiseaRepository {
     // En modo local no hay backend Web Push
   }
 
-  async triggerActivityPush(_activity: Activity): Promise<void> {
+  async triggerActivityPush(_activity: Activity, _senderEndpoint?: string | null): Promise<void> {
     // En modo local las pestañas se avisan vía StorageEvent
+  }
+
+  async sendTestPush(_endpoint: string): Promise<{ ok: boolean; error?: string }> {
+    return { ok: false, error: 'Web Push requiere Supabase conectado.' };
   }
 
   async resetToDemo(): Promise<OdiseaState> {
@@ -285,13 +290,26 @@ class SupabaseRepository implements OdiseaRepository {
     if (error) throw error;
   }
 
-  async triggerActivityPush(activity: Activity): Promise<void> {
+  async triggerActivityPush(activity: Activity, senderEndpoint?: string | null): Promise<void> {
     try {
       await this.client.functions.invoke('send-push', {
-        body: { activity },
+        body: { activity, senderEndpoint: senderEndpoint ?? undefined },
       });
     } catch {
-      // Silencioso: nunca bloquea el registro de la actividad si la Edge Function aún no se desplegó
+      // Silencioso: nunca bloquea el registro de la actividad
+    }
+  }
+
+  async sendTestPush(endpoint: string): Promise<{ ok: boolean; error?: string }> {
+    try {
+      const { data, error } = await this.client.functions.invoke('send-push', {
+        body: { testEndpoint: endpoint },
+      });
+      if (error) return { ok: false, error: error.message };
+      const parsed = data as { ok?: boolean; error?: string } | null;
+      return { ok: Boolean(parsed?.ok), error: parsed?.error };
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : String(err) };
     }
   }
 

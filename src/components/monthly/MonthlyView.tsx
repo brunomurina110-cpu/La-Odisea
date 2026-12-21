@@ -219,7 +219,7 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
                 className="text-[11px] font-medium text-[#9CA3AF] hover:text-[#C9A45C] inline-flex items-center gap-1.5 transition-colors"
               >
                 <Lock className="w-3.5 h-3.5 text-[#C9A45C]" />
-                Desbloqueá Modo Admin en Reglas para cerrar mes y otorgar Bonus +10
+                Desbloqueá Modo Admin para cerrar mes y otorgar Bonus +10
               </button>
             )}
           </div>

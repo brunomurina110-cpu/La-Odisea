@@ -15,6 +15,7 @@ import {
   getSeasonProgress,
 } from '../engine/scoring';
 import {
+  getCurrentDevicePushEndpoint,
   getNotificationPermission,
   requestNotificationPermission,
   sendLocalPushNotification,
@@ -69,7 +70,10 @@ interface OdiseaContextValue {
   notifications: ActivityNotification[];
   unreadNotificationsCount: number;
   notificationPermission: NotificationPermissionState;
-  enableBrowserNotifications: () => Promise<void>;
+  pushStatus: 'ready' | 'pending' | 'unsupported' | 'error';
+  pushStatusDetail: string | null;
+  enableBrowserNotifications: (forceResubscribe?: boolean) => Promise<void>;
+  sendDeviceTestPush: () => Promise<void>;
   markAllNotificationsRead: () => void;
   showToast: (text: string, tone?: ToastMessage['tone']) => void;
   loginPlayer: (playerId: string, pin: string) => boolean;
@@ -107,6 +111,10 @@ export const OdiseaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [notifications, setNotifications] = useState<ActivityNotification[]>([]);
   const [notificationPermission, setNotificationPermission] =
     useState<NotificationPermissionState>(() => getNotificationPermission());
+  const [pushStatus, setPushStatus] = useState<'ready' | 'pending' | 'unsupported' | 'error'>(
+    'pending'
+  );
+  const [pushStatusDetail, setPushStatusDetail] = useState<string | null>(null);
 
   const stateRef = useRef<OdiseaState | null>(null);
   const currentPlayerIdRef = useRef<string | null>(currentPlayerId);
@@ -191,15 +199,33 @@ export const OdiseaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   }, [reloadState, repository, handleIncomingActivity]);
 
   const syncDevicePushSubscription = useCallback(
-    async (playerId: string) => {
-      const sub = await subscribeDeviceToWebPush(playerId);
-      if (sub) {
+    async (playerId: string, forceResubscribe = false): Promise<boolean> => {
+      const outcome = await subscribeDeviceToWebPush(playerId, forceResubscribe);
+      if (outcome.subscription) {
         try {
-          await repository.savePushSubscription(sub);
-        } catch {
-          // Silencioso si push_subscriptions aún no fue creada en Supabase
+          await repository.savePushSubscription(outcome.subscription);
+          setPushStatus('ready');
+          setPushStatusDetail(null);
+          return true;
+        } catch (err) {
+          setPushStatus('error');
+          setPushStatusDetail(
+            err instanceof Error ? err.message : 'No se pudo guardar en push_subscriptions.'
+          );
+          return false;
         }
       }
+      if (outcome.reason === 'unsupported' || outcome.reason === 'missing_vapid') {
+        setPushStatus('unsupported');
+        setPushStatusDetail(outcome.errorMessage ?? null);
+      } else if (outcome.reason === 'error') {
+        setPushStatus('error');
+        setPushStatusDetail(outcome.errorMessage ?? 'Error registrando push en este celular.');
+      } else {
+        setPushStatus('pending');
+        setPushStatusDetail(null);
+      }
+      return false;
     },
     [repository]
   );
@@ -207,24 +233,59 @@ export const OdiseaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   // Si el jugador ya tenía permiso concedido, mantener su dispositivo vinculado en Supabase
   useEffect(() => {
     if (currentPlayerId && notificationPermission === 'granted') {
-      void syncDevicePushSubscription(currentPlayerId);
+      void syncDevicePushSubscription(currentPlayerId, false);
     }
   }, [currentPlayerId, notificationPermission, syncDevicePushSubscription]);
 
-  const enableBrowserNotifications = useCallback(async () => {
-    const perm = await requestNotificationPermission();
-    setNotificationPermission(perm);
-    if (perm === 'granted') {
-      if (currentPlayerIdRef.current) {
-        await syncDevicePushSubscription(currentPlayerIdRef.current);
+  const enableBrowserNotifications = useCallback(
+    async (forceResubscribe = false) => {
+      const perm = await requestNotificationPermission();
+      setNotificationPermission(perm);
+      if (perm === 'granted') {
+        if (currentPlayerIdRef.current) {
+          const ok = await syncDevicePushSubscription(
+            currentPlayerIdRef.current,
+            forceResubscribe
+          );
+          if (ok) {
+            showToast('Celular registrado para notificaciones push', 'gold');
+          } else {
+            showToast('Permiso dado, pero revisá el estado en la campana', 'info');
+          }
+        } else {
+          showToast('Ingresá con tu usuario para vincular este celular', 'info');
+        }
+      } else if (perm === 'denied') {
+        showToast('Notificaciones bloqueadas en el navegador', 'error');
+      } else {
+        showToast('En iPhone agregá la app a pantalla de inicio primero', 'info');
       }
-      showToast('Notificaciones push activadas en este dispositivo', 'gold');
-    } else if (perm === 'denied') {
-      showToast('Notificaciones bloqueadas en el navegador', 'error');
-    } else {
-      showToast('Este navegador no admite notificaciones nativas', 'info');
+    },
+    [showToast, syncDevicePushSubscription]
+  );
+
+  const sendDeviceTestPush = useCallback(async () => {
+    if (!currentPlayerIdRef.current) {
+      showToast('Ingresá con tu usuario primero', 'error');
+      return;
     }
-  }, [showToast, syncDevicePushSubscription]);
+    const ok = await syncDevicePushSubscription(currentPlayerIdRef.current, false);
+    if (!ok) {
+      showToast('Primero activá y vinculá este celular', 'error');
+      return;
+    }
+    const endpoint = await getCurrentDevicePushEndpoint();
+    if (!endpoint) {
+      showToast('No se encontró endpoint push en este celular', 'error');
+      return;
+    }
+    const res = await repository.sendTestPush(endpoint);
+    if (res.ok) {
+      showToast('Push de prueba enviado · debería llegar en segundos', 'gold');
+    } else {
+      showToast(`Error enviando push: ${res.error ?? 'verificá send-push'}`, 'error');
+    }
+  }, [repository, showToast, syncDevicePushSubscription]);
 
   const markAllNotificationsRead = useCallback(() => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
@@ -338,8 +399,9 @@ export const OdiseaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       };
       notifiedIdsRef.current.add(activity.id);
       await repository.addActivity(activity);
-      // Dispara Web Push en segundo plano para los demás jugadores (no bloqueante)
-      void repository.triggerActivityPush(activity);
+      // Dispara Web Push en segundo plano para los demás dispositivos (no bloqueante)
+      const senderEndpoint = await getCurrentDevicePushEndpoint();
+      void repository.triggerActivityPush(activity, senderEndpoint);
       setState((prev) =>
         prev ? { ...prev, activities: [activity, ...prev.activities] } : prev
       );
@@ -482,7 +544,10 @@ export const OdiseaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     notifications,
     unreadNotificationsCount,
     notificationPermission,
+    pushStatus,
+    pushStatusDetail,
     enableBrowserNotifications,
+    sendDeviceTestPush,
     markAllNotificationsRead,
     showToast,
     loginPlayer,

@@ -163,4 +163,4 @@ export interface PlayerProfileStats {
   recentActivities: Activity[];
 }
 
-export type ActiveTab = 'tablas' | 'cargar' | 'meses' | 'feed' | 'reglas';
+export type ActiveTab = 'tablas' | 'meses' | 'cargar' | 'feed' | 'stats';

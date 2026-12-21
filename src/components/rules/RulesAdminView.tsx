@@ -41,13 +41,66 @@ import {
   TrophyBadgeIcon,
 } from '../icons/OdiseaIcons';
 
+interface AdminModalProps {
+  open: boolean;
+  onClose: () => void;
+  onGoToMonthly: () => void;
+}
+
+export const AdminModal: React.FC<AdminModalProps> = ({ open, onClose, onGoToMonthly }) => {
+  if (!open) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/75 backdrop-blur-sm p-0 sm:p-4"
+      onClick={onClose}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Panel de Administrador"
+    >
+      <div
+        className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#0E1014] border-t sm:border border-[#262B36] shadow-2xl animate-modal-up"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="sticky top-0 z-10 bg-[#0E1014]/95 backdrop-blur-md px-5 py-4 border-b border-[#262B36] flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-5 h-5 text-[#D4AF37]" />
+            <h2 className="font-epic text-base font-bold text-[#F4F4F2]">Panel de Admin</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Cerrar panel de admin"
+            className="p-2 rounded-xl bg-[#171A21] border border-[#262B36] text-[#9CA3AF] hover:text-[#F4F4F2]"
+          >
+            <XCircle className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="p-4 pb-8">
+          <RulesAdminView
+            initialSection="admin"
+            adminOnly
+            onGoToMonthly={() => {
+              onClose();
+              onGoToMonthly();
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
 interface RulesAdminViewProps {
   initialSection?: 'reglamento' | 'admin';
+  adminOnly?: boolean;
   onGoToMonthly: () => void;
 }
 
 export const RulesAdminView: React.FC<RulesAdminViewProps> = ({
   initialSection = 'reglamento',
+  adminOnly = false,
   onGoToMonthly,
 }) => {
   const {
@@ -89,40 +142,41 @@ export const RulesAdminView: React.FC<RulesAdminViewProps> = ({
 
   return (
     <div className="space-y-4 animate-fade-up">
-      {/* Sub-navegación Reglamento vs Admin (Panel Admin visible exclusivamente para Bruno) */}
-      {canAccessAdmin ? (
-        <div className="grid grid-cols-2 p-1 rounded-xl bg-[#171A21] border border-[#262B36]">
-          <button
-            type="button"
-            onClick={() => setSection('reglamento')}
-            className={`py-2.5 px-3 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
-              activeSection === 'reglamento'
-                ? 'bg-[#0E1014] text-[#D4AF37] border border-[#C9A45C]/40'
-                : 'text-[#9CA3AF] hover:text-[#F4F4F2]'
-            }`}
-          >
-            <ScrollText className="w-3.5 h-3.5" />
-            Reglamento
-          </button>
-          <button
-            type="button"
-            onClick={() => setSection('admin')}
-            className={`py-2.5 px-3 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
-              activeSection === 'admin'
-                ? 'bg-[#0E1014] text-[#D4AF37] border border-[#C9A45C]/40'
-                : 'text-[#9CA3AF] hover:text-[#F4F4F2]'
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            Panel Admin
-          </button>
-        </div>
-      ) : (
-        <div className="flex items-center gap-2 px-1">
-          <ScrollText className="w-4 h-4 text-[#D4AF37]" />
-          <h1 className="font-epic text-base font-bold text-[#F4F4F2]">Reglamento Oficial</h1>
-        </div>
-      )}
+      {/* Sub-navegación Reglamento vs Admin (oculta si se abrió el modal directo de Admin) */}
+      {!adminOnly &&
+        (canAccessAdmin ? (
+          <div className="grid grid-cols-2 p-1 rounded-xl bg-[#171A21] border border-[#262B36]">
+            <button
+              type="button"
+              onClick={() => setSection('reglamento')}
+              className={`py-2.5 px-3 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
+                activeSection === 'reglamento'
+                  ? 'bg-[#0E1014] text-[#D4AF37] border border-[#C9A45C]/40'
+                  : 'text-[#9CA3AF] hover:text-[#F4F4F2]'
+              }`}
+            >
+              <ScrollText className="w-3.5 h-3.5" />
+              Reglamento
+            </button>
+            <button
+              type="button"
+              onClick={() => setSection('admin')}
+              className={`py-2.5 px-3 rounded-lg text-xs font-semibold transition-all flex items-center justify-center gap-1.5 ${
+                activeSection === 'admin'
+                  ? 'bg-[#0E1014] text-[#D4AF37] border border-[#C9A45C]/40'
+                  : 'text-[#9CA3AF] hover:text-[#F4F4F2]'
+              }`}
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Panel Admin
+            </button>
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 px-1">
+            <ScrollText className="w-4 h-4 text-[#D4AF37]" />
+            <h1 className="font-epic text-base font-bold text-[#F4F4F2]">Reglamento Oficial</h1>
+          </div>
+        ))}
 
       {activeSection === 'reglamento' ? (
         <RulesDocument />
@@ -199,7 +253,7 @@ export const RulesAdminView: React.FC<RulesAdminViewProps> = ({
   );
 };
 
-const RulesDocument: React.FC = () => (
+export const RulesDocument: React.FC = () => (
   <div className="space-y-3.5">
     <section className="odisea-card rounded-2xl p-4 space-y-2">
       <h2 className="font-epic text-sm font-bold text-[#D4AF37]">1. Duración y Formato</h2>

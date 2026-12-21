@@ -1,4 +1,4 @@
-const CACHE_NAME = 'la-odisea-pwa-v6';
+const CACHE_NAME = 'la-odisea-pwa-v7';
 const STATIC_ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png'];
 
 // Recibe Web Push real en segundo plano (aunque la app esté cerrada o la pantalla bloqueada)
@@ -6,7 +6,7 @@ self.addEventListener('push', (event) => {
   let data = {
     title: 'LA ODISEA',
     body: 'Alguien registró una nueva actividad en el Feed.',
-    tag: 'la-odisea-push',
+    tag: `la-odisea-push-${Date.now()}`,
     url: './',
   };
 
@@ -26,6 +26,7 @@ self.addEventListener('push', (event) => {
       icon: './icons/icon-192.png',
       badge: './icons/icon-192.png',
       tag: data.tag,
+      renotify: true,
       data: { url: data.url || './' },
     })
   );

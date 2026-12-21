@@ -6,19 +6,19 @@ import { AppShell } from './components/layout/AppShell';
 import { LogActivityView } from './components/log/LogActivityView';
 import { MonthlyView } from './components/monthly/MonthlyView';
 import { PlayerProfileModal } from './components/profile/PlayerProfileModal';
-import { RulesAdminView } from './components/rules/RulesAdminView';
+import { AdminModal } from './components/rules/RulesAdminView';
+import { RulesModal } from './components/rules/RulesModal';
 import { StandingsView } from './components/standings/StandingsView';
+import { StatsView } from './components/stats/StatsView';
 import { OdiseaProvider, useOdisea } from './context/OdiseaContext';
-import type { ActiveTab, Activity } from './types/odisea';
+import type { ActiveTab } from './types/odisea';
 
 const OdiseaWorkspace: React.FC = () => {
   const { loading, currentPlayer, guestMode, logout } = useOdisea();
   const [activeTab, setActiveTab] = useState<ActiveTab>('tablas');
-  const [rulesInitialSection, setRulesInitialSection] = useState<'reglamento' | 'admin'>(
-    'reglamento'
-  );
   const [profilePlayerId, setProfilePlayerId] = useState<string | null>(null);
-  const [editingActivity, setEditingActivity] = useState<Activity | null>(null);
+  const [rulesModalOpen, setRulesModalOpen] = useState(false);
+  const [adminModalOpen, setAdminModalOpen] = useState(false);
 
   if (loading) {
     return (
@@ -36,32 +36,14 @@ const OdiseaWorkspace: React.FC = () => {
     return <ProfileGate />;
   }
 
-  const handleTabChange = (tab: ActiveTab) => {
-    if (tab !== 'cargar') {
-      setEditingActivity(null);
-    }
-    if (tab === 'reglas') {
-      setRulesInitialSection('reglamento');
-    }
-    setActiveTab(tab);
-  };
-
-  const handleEditActivity = (activity: Activity) => {
-    setEditingActivity(activity);
-    setActiveTab('cargar');
-  };
-
-  const handleGoToAdmin = () => {
-    setRulesInitialSection('admin');
-    setActiveTab('reglas');
-  };
-
   return (
     <>
       <AppShell
         activeTab={activeTab}
-        onTabChange={handleTabChange}
+        onTabChange={(tab) => setActiveTab(tab)}
         onOpenProfile={(id) => setProfilePlayerId(id)}
+        onOpenRules={() => setRulesModalOpen(true)}
+        onOpenAdmin={() => setAdminModalOpen(true)}
       >
         {activeTab === 'tablas' && (
           <StandingsView
@@ -70,43 +52,40 @@ const OdiseaWorkspace: React.FC = () => {
           />
         )}
 
+        {activeTab === 'meses' && (
+          <MonthlyView
+            onSelectPlayer={(id) => setProfilePlayerId(id)}
+            onGoToAdmin={() => setAdminModalOpen(true)}
+          />
+        )}
+
         {activeTab === 'cargar' && (
           <LogActivityView
-            editingActivity={editingActivity}
-            onDone={() => {
-              setEditingActivity(null);
-              setActiveTab(editingActivity ? 'feed' : 'tablas');
-            }}
+            onDone={() => setActiveTab('feed')}
             onRequestLogin={logout}
           />
         )}
 
-        {activeTab === 'meses' && (
-          <MonthlyView
-            onSelectPlayer={(id) => setProfilePlayerId(id)}
-            onGoToAdmin={handleGoToAdmin}
-          />
-        )}
-
         {activeTab === 'feed' && (
-          <FeedView
-            onSelectPlayer={(id) => setProfilePlayerId(id)}
-            onEditActivity={handleEditActivity}
-          />
+          <FeedView onSelectPlayer={(id) => setProfilePlayerId(id)} />
         )}
 
-        {activeTab === 'reglas' && (
-          <RulesAdminView
-            key={rulesInitialSection}
-            initialSection={rulesInitialSection}
-            onGoToMonthly={() => setActiveTab('meses')}
-          />
+        {activeTab === 'stats' && (
+          <StatsView onSelectPlayer={(id) => setProfilePlayerId(id)} />
         )}
       </AppShell>
 
       <PlayerProfileModal
         playerId={profilePlayerId}
         onClose={() => setProfilePlayerId(null)}
+      />
+
+      <RulesModal open={rulesModalOpen} onClose={() => setRulesModalOpen(false)} />
+
+      <AdminModal
+        open={adminModalOpen}
+        onClose={() => setAdminModalOpen(false)}
+        onGoToMonthly={() => setActiveTab('meses')}
       />
     </>
   );

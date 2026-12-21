@@ -1,11 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import {
-  ExternalLink,
-  Filter,
-  Pencil,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { ExternalLink, Filter, Trash2 } from 'lucide-react';
 import { getDriveFolderNameById } from '../../config/driveFolders';
 import { useOdisea } from '../../context/OdiseaContext';
 import {
@@ -13,13 +7,12 @@ import {
   formatDisplayDate,
   isValidCompetitionDate,
 } from '../../engine/scoring';
-import type { Activity, ActivityType } from '../../types/odisea';
+import type { ActivityType } from '../../types/odisea';
 import { ActivityTypeIcon } from '../icons/OdiseaIcons';
 import { ActivityPhotoCard } from './ActivityPhotoCard';
 
 interface FeedViewProps {
   onSelectPlayer: (playerId: string) => void;
-  onEditActivity: (activity: Activity) => void;
 }
 
 const MAX_FEED_PHOTOS = 20;
@@ -43,20 +36,11 @@ function isRenderableImage(url: string | null | undefined): boolean {
   );
 }
 
-export const FeedView: React.FC<FeedViewProps> = ({
-  onSelectPlayer,
-  onEditActivity,
-}) => {
+export const FeedView: React.FC<FeedViewProps> = ({ onSelectPlayer }) => {
   const { state, currentPlayer, isAdminUnlocked, deleteActivity } = useOdisea();
   const [playerFilter, setPlayerFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<ActivityType | 'all'>('all');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
-  const [lightboxPost, setLightboxPost] = useState<{
-    activity: Activity;
-    folderName: string;
-    accentColor: string;
-    playerNickname: string;
-  } | null>(null);
 
   // Muestra las últimas 20 fotos de todos los días (salvo si se filtra explícitamente "Desafío")
   const feedItems = useMemo(() => {
@@ -133,10 +117,12 @@ export const FeedView: React.FC<FeedViewProps> = ({
         </div>
       </div>
 
-      {/* Stream estilo Instagram (máximo 20 últimas fotos) */}
+      {/* Stream estilo Instagram (máximo 20 últimas fotos · no expandible, solo ampliar en Drive) */}
       {feedItems.length === 0 ? (
         <div className="odisea-card rounded-2xl p-8 text-center">
-          <p className="text-sm font-semibold text-[#F4F4F2]">Todavía no hay fotos para este filtro</p>
+          <p className="text-sm font-semibold text-[#F4F4F2]">
+            Todavía no hay fotos para este filtro
+          </p>
           <p className="text-xs text-[#9CA3AF] mt-1">
             Apenas alguien cargue una actividad con foto aparecerá acá.
           </p>
@@ -146,7 +132,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
           {feedItems.map((act) => {
             const player = playerMap.get(act.player_id);
             const team = player?.team_id ? teamMap.get(player.team_id) : undefined;
-            const canModify =
+            const canDelete =
               isAdminUnlocked || (currentPlayer !== null && currentPlayer.id === act.player_id);
             const hasInlinePhoto = isRenderableImage(act.proof_url);
             const isConfirmingDelete = confirmDeleteId === act.id;
@@ -168,7 +154,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                 key={act.id}
                 className="odisea-card rounded-2xl overflow-hidden transition-colors"
               >
-                {/* Header del post estilo Instagram */}
+                {/* Header del post */}
                 <div className="px-3.5 py-3 flex items-center justify-between gap-2.5">
                   <button
                     type="button"
@@ -213,20 +199,9 @@ export const FeedView: React.FC<FeedViewProps> = ({
                   </span>
                 </div>
 
-                {/* Foto de fondo + datos de LA ODISEA superpuestos por delante */}
+                {/* Foto estática (sin expandir modal; para verla ampliada usar "Ver en Drive") */}
                 {hasInlinePhoto && act.proof_url && (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setLightboxPost({
-                        activity: act,
-                        folderName,
-                        accentColor: team?.color_accent ?? '#C9A45C',
-                        playerNickname: player?.nickname ?? 'Jugador',
-                      })
-                    }
-                    className="block w-full text-left border-y border-[#262B36]/80 overflow-hidden group"
-                  >
+                  <div className="border-y border-[#262B36]/80 overflow-hidden">
                     <ActivityPhotoCard
                       imageUrl={act.proof_url}
                       type={act.type}
@@ -237,10 +212,10 @@ export const FeedView: React.FC<FeedViewProps> = ({
                       accentColor={team?.color_accent ?? '#C9A45C'}
                       alt={`Foto de ${player?.nickname ?? 'jugador'} - ${activitySummary}`}
                     />
-                  </button>
+                  </div>
                 )}
 
-                {/* Pie del post */}
+                {/* Pie del post (solo eliminar, sin botón editar) */}
                 <div className="px-3.5 py-3 flex items-center justify-between gap-3">
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -267,25 +242,16 @@ export const FeedView: React.FC<FeedViewProps> = ({
                     )}
                   </div>
 
-                  {canModify && !isConfirmingDelete && (
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => onEditActivity(act)}
-                        aria-label="Editar publicación"
-                        className="p-1.5 rounded-lg text-[#9CA3AF] hover:text-[#D4AF37] hover:bg-[#0E1014] transition-colors"
-                      >
-                        <Pencil className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(act.id)}
-                        aria-label="Eliminar publicación"
-                        className="p-1.5 rounded-lg text-[#9CA3AF] hover:text-[#FCA5A5] hover:bg-[#0E1014] transition-colors"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                  {canDelete && !isConfirmingDelete && (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(act.id)}
+                      aria-label="Eliminar publicación"
+                      title="Eliminar publicación"
+                      className="p-1.5 rounded-lg text-[#9CA3AF] hover:text-[#FCA5A5] hover:bg-[#0E1014] transition-colors shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   )}
                 </div>
 
@@ -317,59 +283,6 @@ export const FeedView: React.FC<FeedViewProps> = ({
               </article>
             );
           })}
-        </div>
-      )}
-
-      {/* Lightbox para ver la tarjeta fotográfica completa */}
-      {lightboxPost && lightboxPost.activity.proof_url && (
-        <div
-          className="fixed inset-0 z-50 bg-black/90 backdrop-blur-sm flex flex-col items-center justify-center p-4 animate-fade-up"
-          onClick={() => setLightboxPost(null)}
-          role="dialog"
-          aria-modal="true"
-        >
-          <button
-            type="button"
-            onClick={() => setLightboxPost(null)}
-            aria-label="Cerrar imagen"
-            style={{ top: 'max(1rem, env(safe-area-inset-top, 0px))' }}
-            className="absolute right-4 p-2 rounded-full bg-[#171A21] border border-[#262B36] text-[#F4F4F2]"
-          >
-            <X className="w-5 h-5" />
-          </button>
-          <div
-            className="w-full max-w-xl rounded-2xl overflow-hidden border border-[#262B36] shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <ActivityPhotoCard
-              imageUrl={lightboxPost.activity.proof_url}
-              type={lightboxPost.activity.type}
-              distanceKm={lightboxPost.activity.distance_km}
-              challengeStatus={lightboxPost.activity.challenge_status}
-              points={lightboxPost.activity.points}
-              folderName={lightboxPost.folderName}
-              accentColor={lightboxPost.accentColor}
-              alt={`Foto de ${lightboxPost.playerNickname}`}
-            />
-          </div>
-          <div
-            className="mt-3 flex items-center gap-3 text-xs text-[#F4F4F2]"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <span className="font-semibold">{lightboxPost.playerNickname}</span>
-            <span className="text-[#9CA3AF]">· {formatDisplayDate(lightboxPost.activity.date)}</span>
-            {lightboxPost.activity.drive_view_url && (
-              <a
-                href={lightboxPost.activity.drive_view_url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-[#60A5FA] font-semibold"
-              >
-                <ExternalLink className="w-3.5 h-3.5" />
-                Abrir en Drive
-              </a>
-            )}
-          </div>
         </div>
       )}
     </div>
