@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
 import {
-  Camera,
   ExternalLink,
   Filter,
   Pencil,
@@ -23,10 +22,12 @@ interface FeedViewProps {
   onEditActivity: (activity: Activity) => void;
 }
 
+const MAX_FEED_PHOTOS = 20;
+
 const FILTER_TYPES: Array<{ id: ActivityType | 'all'; label: string }> = [
   { id: 'all', label: 'Todas' },
   { id: 'gym', label: 'Gym' },
-  { id: 'entreno', label: 'Entreno' },
+  { id: 'entreno', label: 'Entrenamiento' },
   { id: 'correr', label: 'Correr' },
   { id: 'bici', label: 'Bici' },
   { id: 'desafio', label: 'Desafío' },
@@ -49,8 +50,6 @@ export const FeedView: React.FC<FeedViewProps> = ({
   const { state, currentPlayer, isAdminUnlocked, deleteActivity } = useOdisea();
   const [playerFilter, setPlayerFilter] = useState<string>('all');
   const [typeFilter, setTypeFilter] = useState<ActivityType | 'all'>('all');
-  const [onlyPhotos, setOnlyPhotos] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(20);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [lightboxPost, setLightboxPost] = useState<{
     activity: Activity;
@@ -59,51 +58,39 @@ export const FeedView: React.FC<FeedViewProps> = ({
     playerNickname: string;
   } | null>(null);
 
-  const filteredActivities = useMemo(() => {
+  // Muestra las últimas 20 fotos de todos los días (salvo si se filtra explícitamente "Desafío")
+  const feedItems = useMemo(() => {
     if (!state) return [];
+    const showingChallengesOnly = typeFilter === 'desafio';
     return state.activities
       .filter((a) => isValidCompetitionDate(a.date, state.season.year))
       .filter((a) => (playerFilter === 'all' ? true : a.player_id === playerFilter))
       .filter((a) => (typeFilter === 'all' ? true : a.type === typeFilter))
-      .filter((a) => (onlyPhotos ? isRenderableImage(a.proof_url) : true))
+      .filter((a) => (showingChallengesOnly ? true : isRenderableImage(a.proof_url)))
       .sort(
         (a, b) =>
           b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at)
-      );
-  }, [state, playerFilter, typeFilter, onlyPhotos]);
+      )
+      .slice(0, MAX_FEED_PHOTOS);
+  }, [state, playerFilter, typeFilter]);
 
   if (!state) return null;
 
   const playerMap = new Map(state.players.map((p) => [p.id, p]));
   const teamMap = new Map(state.teams.map((t) => [t.id, t]));
-  const visibleItems = filteredActivities.slice(0, visibleCount);
 
   return (
     <div className="space-y-4 animate-fade-up">
       {/* Encabezado */}
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h1 className="font-epic text-lg font-bold text-[#F4F4F2]">Feed Diario</h1>
+          <h1 className="font-epic text-lg font-bold text-[#F4F4F2]">Feed</h1>
           <p className="text-xs text-[#9CA3AF]">
-            Fotos y cargas día a día · {filteredActivities.length} publicaciones
+            {typeFilter === 'desafio'
+              ? `Últimos ${feedItems.length} desafíos`
+              : `Últimas ${feedItems.length} fotos (máx. ${MAX_FEED_PHOTOS})`}
           </p>
         </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            setOnlyPhotos((prev) => !prev);
-            setVisibleCount(20);
-          }}
-          className={`px-3 py-1.5 rounded-full text-[11px] font-semibold inline-flex items-center gap-1.5 border transition-colors ${
-            onlyPhotos
-              ? 'bg-[#D4AF37]/16 border-[#D4AF37] text-[#F5DFA0]'
-              : 'bg-[#171A21] border-[#262B36] text-[#9CA3AF] hover:text-[#F4F4F2]'
-          }`}
-        >
-          <Camera className="w-3.5 h-3.5" />
-          Solo fotos
-        </button>
       </div>
 
       {/* Filtros por jugador y tipo */}
@@ -113,10 +100,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
           <select
             aria-label="Filtrar por jugador"
             value={playerFilter}
-            onChange={(e) => {
-              setPlayerFilter(e.target.value);
-              setVisibleCount(20);
-            }}
+            onChange={(e) => setPlayerFilter(e.target.value)}
             className="flex-1 rounded-lg bg-[#0E1014] border border-[#262B36] px-3 py-1.5 text-xs text-[#F4F4F2] focus:outline-none focus:border-[#C9A45C]"
           >
             <option value="all">Todos los jugadores ({state.players.length})</option>
@@ -135,10 +119,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
               <button
                 key={ft.id}
                 type="button"
-                onClick={() => {
-                  setTypeFilter(ft.id);
-                  setVisibleCount(20);
-                }}
+                onClick={() => setTypeFilter(ft.id)}
                 className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold shrink-0 transition-colors border ${
                   active
                     ? 'bg-[#D4AF37]/16 border-[#D4AF37] text-[#F5DFA0]'
@@ -152,17 +133,17 @@ export const FeedView: React.FC<FeedViewProps> = ({
         </div>
       </div>
 
-      {/* Stream estilo Instagram */}
-      {visibleItems.length === 0 ? (
+      {/* Stream estilo Instagram (máximo 20 últimas fotos) */}
+      {feedItems.length === 0 ? (
         <div className="odisea-card rounded-2xl p-8 text-center">
-          <p className="text-sm font-semibold text-[#F4F4F2]">Sin publicaciones para este filtro</p>
+          <p className="text-sm font-semibold text-[#F4F4F2]">Todavía no hay fotos para este filtro</p>
           <p className="text-xs text-[#9CA3AF] mt-1">
-            Probá quitando el filtro de fotos o seleccionando otro jugador.
+            Apenas alguien cargue una actividad con foto aparecerá acá.
           </p>
         </div>
       ) : (
         <div className="space-y-4">
-          {visibleItems.map((act) => {
+          {feedItems.map((act) => {
             const player = playerMap.get(act.player_id);
             const team = player?.team_id ? teamMap.get(player.team_id) : undefined;
             const canModify =
@@ -197,8 +178,8 @@ export const FeedView: React.FC<FeedViewProps> = ({
                     <span
                       className="w-9 h-9 rounded-full flex items-center justify-center text-[11px] font-bold text-[#F4F4F2] shrink-0 border-2"
                       style={{
-                        backgroundColor: `${team?.color_accent ?? '#C9A45C'}22`,
-                        borderColor: team?.color_accent ?? '#C9A45C',
+                        backgroundColor: `${team?.color_accent ?? '#64748B'}22`,
+                        borderColor: team?.color_accent ?? '#64748B',
                       }}
                     >
                       {player?.initials ?? '??'}
@@ -213,7 +194,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                         </span>
                       </div>
                       <span className="text-[11px] text-[#9CA3AF] truncate block">
-                        {team?.name ?? 'LA ODISEA'}
+                        {team?.name ?? 'Solo Individual'}
                       </span>
                     </div>
                   </button>
@@ -259,7 +240,7 @@ export const FeedView: React.FC<FeedViewProps> = ({
                   </button>
                 )}
 
-                {/* Pie del post: actividad, descripción de desafío (si aplica) y acciones */}
+                {/* Pie del post */}
                 <div className="px-3.5 py-3 flex items-center justify-between gap-3">
                   <div className="min-w-0 space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
@@ -336,16 +317,6 @@ export const FeedView: React.FC<FeedViewProps> = ({
               </article>
             );
           })}
-
-          {visibleCount < filteredActivities.length && (
-            <button
-              type="button"
-              onClick={() => setVisibleCount((prev) => prev + 20)}
-              className="w-full py-3 rounded-xl bg-[#171A21] border border-[#262B36] hover:border-[#C9A45C]/45 text-xs font-semibold text-[#C9A45C] transition-colors"
-            >
-              Ver más publicaciones ({filteredActivities.length - visibleCount} restantes)
-            </button>
-          )}
         </div>
       )}
 

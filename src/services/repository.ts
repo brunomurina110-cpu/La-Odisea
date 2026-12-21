@@ -27,7 +27,10 @@ export interface OdiseaRepository {
   updateTeam(team: Team): Promise<Team>;
   updateSeasonConfig(season: SeasonConfig): Promise<SeasonConfig>;
   resetToDemo(): Promise<OdiseaState>;
-  subscribe(onExternalChange: () => void): () => void;
+  subscribe(
+    onExternalChange: () => void,
+    onActivityInserted?: (activity: Activity) => void
+  ): () => void;
 }
 
 function hydrateStateDefaults(parsed: OdiseaState): OdiseaState {
@@ -147,9 +150,23 @@ class LocalStorageRepository implements OdiseaRepository {
     return seeded;
   }
 
-  subscribe(onExternalChange: () => void): () => void {
+  subscribe(
+    onExternalChange: () => void,
+    onActivityInserted?: (activity: Activity) => void
+  ): () => void {
     const handler = (event: StorageEvent) => {
       if (event.key === STORAGE_KEY) {
+        if (onActivityInserted && event.newValue && event.oldValue) {
+          try {
+            const prev = JSON.parse(event.oldValue) as OdiseaState;
+            const next = JSON.parse(event.newValue) as OdiseaState;
+            const prevIds = new Set(prev.activities.map((a) => a.id));
+            const added = next.activities.filter((a) => !prevIds.has(a.id));
+            for (const act of added) onActivityInserted(act);
+          } catch {
+            // ignore parse diff error
+          }
+        }
         onExternalChange();
       }
     };
@@ -245,10 +262,32 @@ class SupabaseRepository implements OdiseaRepository {
     return createSeedState();
   }
 
-  subscribe(onExternalChange: () => void): () => void {
+  subscribe(
+    onExternalChange: () => void,
+    onActivityInserted?: (activity: Activity) => void
+  ): () => void {
     const channel = this.client
       .channel('odisea-realtime')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'activities' }, onExternalChange)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'activities' },
+        (payload) => {
+          if (onActivityInserted && payload.new) {
+            onActivityInserted(payload.new as Activity);
+          }
+          onExternalChange();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'activities' },
+        onExternalChange
+      )
+      .on(
+        'postgres_changes',
+        { event: 'DELETE', schema: 'public', table: 'activities' },
+        onExternalChange
+      )
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'monthly_bonuses' },

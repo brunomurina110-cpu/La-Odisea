@@ -1,13 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import {
   Activity as ActivityFeedIcon,
+  Bell,
+  BellRing,
   CalendarRange,
+  CheckCheck,
   Download,
   LogOut,
   Plus,
   ScrollText,
   ShieldCheck,
   Trophy,
+  X,
 } from 'lucide-react';
 import { useOdisea } from '../../context/OdiseaContext';
 import type { ActiveTab } from '../../types/odisea';
@@ -31,8 +35,21 @@ export const AppShell: React.FC<AppShellProps> = ({
   onOpenProfile,
   children,
 }) => {
-  const { state, currentPlayer, isAdminUnlocked, logout, toast } = useOdisea();
+  const {
+    state,
+    currentPlayer,
+    isAdminUnlocked,
+    logout,
+    toast,
+    notifications,
+    unreadNotificationsCount,
+    notificationPermission,
+    enableBrowserNotifications,
+    markAllNotificationsRead,
+  } = useOdisea();
+
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [notifOpen, setNotifOpen] = useState(false);
 
   useEffect(() => {
     const handler = (event: Event) => {
@@ -66,7 +83,7 @@ export const AppShell: React.FC<AppShellProps> = ({
     <div className="min-h-dvh flex flex-col">
       {/* Header superior minimalista */}
       <header className="sticky top-0 z-30 bg-[#0E1014]/88 backdrop-blur-md border-b border-[#262B36]/80">
-        <div className="max-w-xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+        <div className="max-w-xl mx-auto px-4 h-14 flex items-center justify-between gap-2 relative">
           <button
             type="button"
             onClick={() => onTabChange('tablas')}
@@ -83,7 +100,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             </div>
           </button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             {installPrompt && (
               <button
                 type="button"
@@ -103,17 +120,37 @@ export const AppShell: React.FC<AppShellProps> = ({
               </span>
             )}
 
+            {/* Campana de notificaciones en tiempo real */}
+            <button
+              type="button"
+              onClick={() => setNotifOpen((prev) => !prev)}
+              aria-label="Notificaciones"
+              title="Notificaciones de nuevas cargas"
+              className="relative p-2 rounded-xl bg-[#171A21] border border-[#262B36] hover:border-[#C9A45C]/50 text-[#9CA3AF] hover:text-[#F4F4F2] transition-colors"
+            >
+              {notificationPermission === 'granted' ? (
+                <BellRing className="w-4 h-4 text-[#C9A45C]" />
+              ) : (
+                <Bell className="w-4 h-4" />
+              )}
+              {unreadNotificationsCount > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#D4AF37] text-[#0E1014] text-[10px] font-extrabold flex items-center justify-center tabular-nums">
+                  {unreadNotificationsCount}
+                </span>
+              )}
+            </button>
+
             {currentPlayer ? (
               <button
                 type="button"
                 onClick={() => onOpenProfile(currentPlayer.id)}
                 className="inline-flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-full bg-[#171A21] border border-[#262B36] hover:border-[#C9A45C]/50 transition-colors"
-                title="Ver mi perfil y estadísticas"
+                title="Ver mi perfil y cambiar mi PIN"
               >
                 <span className="w-6 h-6 rounded-full bg-[#C9A45C]/20 border border-[#C9A45C]/50 text-[10px] font-bold text-[#F4F4F2] flex items-center justify-center">
                   {currentPlayer.initials}
                 </span>
-                <span className="text-xs font-medium text-[#F4F4F2] max-w-[76px] truncate">
+                <span className="text-xs font-medium text-[#F4F4F2] max-w-[72px] truncate">
                   {currentPlayer.nickname}
                 </span>
               </button>
@@ -139,6 +176,93 @@ export const AppShell: React.FC<AppShellProps> = ({
               </button>
             )}
           </div>
+
+          {/* Panel desplegable de Notificaciones */}
+          {notifOpen && (
+            <div className="absolute right-4 top-14 w-[calc(100%-2rem)] max-w-sm rounded-2xl bg-[#171A21] border border-[#262B36] shadow-2xl p-3.5 space-y-3 z-50 animate-fade-up">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-epic text-xs font-bold uppercase tracking-[0.14em] text-[#D4AF37]">
+                  Notificaciones en vivo
+                </span>
+                <div className="flex items-center gap-2">
+                  {unreadNotificationsCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={markAllNotificationsRead}
+                      className="text-[11px] text-[#9CA3AF] hover:text-[#F4F4F2] inline-flex items-center gap-1"
+                    >
+                      <CheckCheck className="w-3.5 h-3.5" />
+                      Leídas
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setNotifOpen(false)}
+                    aria-label="Cerrar notificaciones"
+                    className="p-1 rounded-lg text-[#9CA3AF] hover:text-[#F4F4F2]"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Botón de activación de alertas del dispositivo */}
+              {notificationPermission === 'default' && (
+                <button
+                  type="button"
+                  onClick={() => void enableBrowserNotifications()}
+                  className="w-full py-2 px-3 rounded-xl bg-[#D4AF37] hover:bg-[#E2BE4C] text-[#0E1014] text-xs font-bold inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <BellRing className="w-3.5 h-3.5" />
+                  Activar avisos en este dispositivo
+                </button>
+              )}
+
+              {notificationPermission === 'granted' && (
+                <p className="text-[11px] text-emerald-400">
+                  Avisos activados · te notificaremos cada vez que alguien cargue una actividad.
+                </p>
+              )}
+
+              {notificationPermission === 'denied' && (
+                <p className="text-[11px] text-[#FCA5A5]">
+                  Notificaciones bloqueadas en el navegador. Habilitalas desde la configuración del
+                  sitio para recibir alertas del sistema.
+                </p>
+              )}
+
+              {notifications.length === 0 ? (
+                <p className="text-xs text-[#9CA3AF] py-3 text-center">
+                  Todavía no llegaron nuevas cargas de tus amigos en esta sesión.
+                </p>
+              ) : (
+                <div className="max-h-60 overflow-y-auto divide-y divide-[#262B36]">
+                  {notifications.map((n) => (
+                    <button
+                      key={n.id}
+                      type="button"
+                      onClick={() => {
+                        markAllNotificationsRead();
+                        setNotifOpen(false);
+                        onTabChange('feed');
+                      }}
+                      className="w-full py-2.5 text-left hover:bg-[#0E1014]/60 px-2 rounded-lg transition-colors flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold text-[#F4F4F2] truncate">
+                          {n.playerName} cargó una actividad
+                        </p>
+                        <p className="text-[11px] text-[#9CA3AF] truncate">{n.summary}</p>
+                      </div>
+                      {!n.read && (
+                        <span className="w-2 h-2 rounded-full bg-[#D4AF37] shrink-0" />
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </header>
 

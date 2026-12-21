@@ -75,8 +75,8 @@ export const ACTIVITY_META: Record<
     summary: '5 pts por sesión',
   },
   entreno: {
-    label: 'Entreno',
-    shortLabel: 'Entreno',
+    label: 'Entrenamiento',
+    shortLabel: 'Entrenamiento',
     unit: null,
     summary: '5 pts por sesión',
   },
@@ -124,7 +124,7 @@ export function calculateActivityPoints(params: {
       return {
         points: 5,
         meetsMinimum: true,
-        tierLabel: 'Sesión de Entreno',
+        tierLabel: 'Sesión de Entrenamiento',
         warning: null,
       };
 

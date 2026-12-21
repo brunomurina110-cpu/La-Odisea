@@ -208,7 +208,7 @@ const RulesDocument: React.FC = () => (
           <span className="font-bold text-[#D4AF37] tabular-nums">5 pts / sesión</span>
         </div>
         <div className="py-2 flex items-center justify-between">
-          <span className="font-semibold text-[#F4F4F2]">Entreno</span>
+          <span className="font-semibold text-[#F4F4F2]">Entrenamiento</span>
           <span className="font-bold text-[#D4AF37] tabular-nums">5 pts / sesión</span>
         </div>
         <div className="py-2.5 space-y-1">

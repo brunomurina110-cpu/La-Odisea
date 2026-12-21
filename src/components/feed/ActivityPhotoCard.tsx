@@ -41,15 +41,18 @@ export const ActivityPhotoCard: React.FC<ActivityPhotoCardProps> = ({
     (type === 'correr' || type === 'bici') && distanceKm != null && distanceKm > 0
       ? `${distanceKm} km`
       : type === 'gym'
-        ? 'Sesión OK'
+        ? 'Gym'
         : type === 'entreno'
-          ? 'Entreno OK'
+          ? 'Entrenamiento'
           : challengeStatus === 'failed'
             ? 'Fallado'
             : 'Cumplido';
 
   const ptsText = points > 0 ? `+${points} pts` : `${points} pts`;
-  const subtitle = `${calc.tierLabel} · ${ptsText}`;
+  const subtitle =
+    type === 'gym' || type === 'entreno'
+      ? `Sesión completa · ${ptsText}`
+      : `${calc.tierLabel} · ${ptsText}`;
 
   return (
     <div

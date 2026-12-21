@@ -149,10 +149,14 @@ export const LogActivityView: React.FC<LogActivityViewProps> = ({
   const destinationFolderLabel =
     getDriveFolderNameById(targetPlayer.drive_folder_id) ?? targetPlayer.nickname;
 
+  const needsPhoto = !isEditingChallengeAsAdmin;
+  const hasPhoto = Boolean(photoPreviewUrl);
+
   const canSubmit =
     !submitting &&
     dateValid &&
-    (!needsDistance || (kmIsValidNumber && calc.meetsMinimum));
+    (!needsDistance || (kmIsValidNumber && calc.meetsMinimum)) &&
+    (!needsPhoto || hasPhoto);
 
   const handlePhotoSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -475,12 +479,17 @@ export const LogActivityView: React.FC<LogActivityViewProps> = ({
         </div>
       )}
 
-      {/* 3. Foto comprobante conectada a Google Drive (subcarpeta del jugador) */}
+      {/* 3. Foto comprobante OBLIGATORIA conectada a Google Drive */}
       <div className="odisea-card rounded-2xl p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-semibold uppercase tracking-wider text-[#C9A45C] inline-flex items-center gap-1.5">
             <Camera className="w-4 h-4" />
-            Foto para el Feed y Drive
+            Foto comprobante
+            {needsPhoto && (
+              <span className="px-1.5 py-0.5 rounded bg-[#C2413B]/25 border border-[#C2413B]/55 text-[9px] font-bold text-[#FCA5A5] tracking-normal">
+                Obligatoria
+              </span>
+            )}
           </span>
           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#0E1014] border border-[#262B36] text-[10px] font-medium text-[#9CA3AF]">
             <FolderOpen className="w-3 h-3 text-[#C9A45C]" />
@@ -524,16 +533,16 @@ export const LogActivityView: React.FC<LogActivityViewProps> = ({
             </div>
           </div>
         ) : (
-          <label className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#3A4152] hover:border-[#C9A45C] bg-[#0E1014]/70 py-7 px-4 cursor-pointer transition-colors text-center">
+          <label className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#C9A45C]/55 hover:border-[#D4AF37] bg-[#0E1014]/70 py-7 px-4 cursor-pointer transition-colors text-center">
             <span className="w-11 h-11 rounded-full bg-[#C9A45C]/14 border border-[#C9A45C]/40 flex items-center justify-center text-[#D4AF37]">
               <CloudUpload className="w-5 h-5" />
             </span>
             <div>
               <p className="text-xs font-semibold text-[#F4F4F2]">
-                Tocá para sacar foto o elegir de la galería
+                Subí tu foto para poder registrar (obligatorio)
               </p>
               <p className="text-[11px] text-[#9CA3AF] mt-0.5">
-                Se archiva en Drive/{destinationFolderLabel} y aparece en el Feed del día
+                Se archiva en Drive/{destinationFolderLabel} y se publica en el Feed
               </p>
             </div>
             <input
@@ -589,9 +598,11 @@ export const LogActivityView: React.FC<LogActivityViewProps> = ({
           ) : (
             <>
               <Sparkles className="w-4 h-4" />
-              {editingActivity
-                ? 'Guardar cambios'
-                : `Registrar ${ACTIVITY_META[type].label} (${calc.points >= 0 ? `+${calc.points}` : calc.points} pts)`}
+              {needsPhoto && !hasPhoto
+                ? 'Subí una foto para registrar'
+                : editingActivity
+                  ? 'Guardar cambios'
+                  : `Registrar ${ACTIVITY_META[type].label} (${calc.points >= 0 ? `+${calc.points}` : calc.points} pts)`}
             </>
           )}
         </button>

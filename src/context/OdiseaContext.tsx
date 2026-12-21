@@ -1,10 +1,25 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
+  ACTIVITY_META,
   computeConstructorStandings,
   computeIndividualStandings,
   computeMonthlyStandings,
   getSeasonProgress,
 } from '../engine/scoring';
+import {
+  getNotificationPermission,
+  requestNotificationPermission,
+  sendLocalPushNotification,
+  type NotificationPermissionState,
+} from '../services/notifications';
 import { createRepository, type PersistenceBackend } from '../services/repository';
 import type {
   Activity,
@@ -28,6 +43,16 @@ export interface ToastMessage {
   tone: 'gold' | 'error' | 'info';
 }
 
+export interface ActivityNotification {
+  id: string;
+  playerId: string;
+  playerName: string;
+  summary: string;
+  points: number;
+  createdAt: string;
+  read: boolean;
+}
+
 interface OdiseaContextValue {
   state: OdiseaState | null;
   loading: boolean;
@@ -40,6 +65,11 @@ interface OdiseaContextValue {
   constructorStandings: ConstructorStanding[];
   currentMonthStandings: MonthlyStanding[];
   toast: ToastMessage | null;
+  notifications: ActivityNotification[];
+  unreadNotificationsCount: number;
+  notificationPermission: NotificationPermissionState;
+  enableBrowserNotifications: () => Promise<void>;
+  markAllNotificationsRead: () => void;
   showToast: (text: string, tone?: ToastMessage['tone']) => void;
   loginPlayer: (playerId: string, pin: string) => boolean;
   enterAsGuest: () => void;
@@ -73,6 +103,21 @@ export const OdiseaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
   const [guestMode, setGuestMode] = useState(false);
   const [isAdminUnlocked, setIsAdminUnlocked] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [notifications, setNotifications] = useState<ActivityNotification[]>([]);
+  const [notificationPermission, setNotificationPermission] =
+    useState<NotificationPermissionState>(() => getNotificationPermission());
+
+  const stateRef = useRef<OdiseaState | null>(null);
+  const currentPlayerIdRef = useRef<string | null>(currentPlayerId);
+  const notifiedIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    stateRef.current = state;
+  }, [state]);
+
+  useEffect(() => {
+    currentPlayerIdRef.current = currentPlayerId;
+  }, [currentPlayerId]);
 
   const showToast = useCallback((text: string, tone: ToastMessage['tone'] = 'gold') => {
     const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -81,7 +126,7 @@ export const OdiseaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
 
   useEffect(() => {
     if (!toast) return;
-    const timer = window.setTimeout(() => setToast(null), 3200);
+    const timer = window.setTimeout(() => setToast(null), 3600);
     return () => window.clearTimeout(timer);
   }, [toast]);
 
@@ -91,13 +136,79 @@ export const OdiseaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     setLoading(false);
   }, [repository]);
 
+  const handleIncomingActivity = useCallback(
+    (activity: Activity) => {
+      if (notifiedIdsRef.current.has(activity.id)) return;
+      notifiedIdsRef.current.add(activity.id);
+
+      // No auto-notificarse la propia carga (ya ve el toast de confirmación)
+      if (currentPlayerIdRef.current && activity.player_id === currentPlayerIdRef.current) {
+        return;
+      }
+
+      const players = stateRef.current?.players ?? [];
+      const author = players.find((p) => p.id === activity.player_id);
+      const authorName = author?.nickname ?? 'Un participante';
+      const label = ACTIVITY_META[activity.type]?.label ?? activity.type;
+      const kmPart = activity.distance_km ? ` · ${activity.distance_km} km` : '';
+      const ptsPart = activity.points >= 0 ? `+${activity.points} pts` : `${activity.points} pts`;
+      const summary = `${label}${kmPart} (${ptsPart})`;
+
+      const item: ActivityNotification = {
+        id: activity.id,
+        playerId: activity.player_id,
+        playerName: authorName,
+        summary,
+        points: activity.points,
+        createdAt: activity.created_at || new Date().toISOString(),
+        read: false,
+      };
+
+      setNotifications((prev) => [item, ...prev].slice(0, 20));
+      showToast(`🔔 ${authorName} cargó ${summary}`, 'gold');
+
+      void sendLocalPushNotification({
+        title: `LA ODISEA · ${authorName} (${ptsPart})`,
+        body: `${label}${kmPart} · Abrí el Feed para ver la foto`,
+        tag: activity.id,
+      });
+    },
+    [showToast]
+  );
+
   useEffect(() => {
     void reloadState();
-    const unsubscribe = repository.subscribe(() => {
-      void reloadState();
-    });
+    const unsubscribe = repository.subscribe(
+      () => {
+        void reloadState();
+      },
+      (insertedActivity) => {
+        handleIncomingActivity(insertedActivity);
+      }
+    );
     return unsubscribe;
-  }, [reloadState, repository]);
+  }, [reloadState, repository, handleIncomingActivity]);
+
+  const enableBrowserNotifications = useCallback(async () => {
+    const perm = await requestNotificationPermission();
+    setNotificationPermission(perm);
+    if (perm === 'granted') {
+      showToast('Notificaciones activadas en este dispositivo', 'gold');
+    } else if (perm === 'denied') {
+      showToast('Notificaciones bloqueadas en el navegador', 'error');
+    } else {
+      showToast('Este navegador no admite notificaciones nativas', 'info');
+    }
+  }, [showToast]);
+
+  const markAllNotificationsRead = useCallback(() => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  }, []);
+
+  const unreadNotificationsCount = useMemo(
+    () => notifications.filter((n) => !n.read).length,
+    [notifications]
+  );
 
   const currentPlayer = useMemo(() => {
     if (!state || !currentPlayerId) return null;
@@ -197,6 +308,7 @@ export const OdiseaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         created_at: new Date().toISOString(),
       };
+      notifiedIdsRef.current.add(activity.id);
       await repository.addActivity(activity);
       setState((prev) =>
         prev ? { ...prev, activities: [activity, ...prev.activities] } : prev
@@ -337,6 +449,11 @@ export const OdiseaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     constructorStandings,
     currentMonthStandings,
     toast,
+    notifications,
+    unreadNotificationsCount,
+    notificationPermission,
+    enableBrowserNotifications,
+    markAllNotificationsRead,
     showToast,
     loginPlayer,
     enterAsGuest,
