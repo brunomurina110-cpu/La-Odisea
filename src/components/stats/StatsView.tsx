@@ -25,7 +25,6 @@ interface StatsViewProps {
 }
 
 type StatsScope = 'jugadores' | 'clanes';
-type HeatmapMetric = 'cargas' | 'puntos';
 
 const ACTIVITY_TYPES: ActivityType[] = ['gym', 'entreno', 'correr', 'bici', 'desafio'];
 
@@ -56,29 +55,30 @@ interface EntitySeries {
   totalPoints: number;
 }
 
-function getHeatmapCellStyle(value: number, maxVal: number): { bg: string; text: string } {
-  if (value <= 0) {
+/**
+ * Escala fija de colores para el Mapa de Calor de puntos mensuales:
+ * - Jugadores: < 65 Rojo · 65 a 79 Naranja · >= 80 Verde
+ * - Clanes (valores duplicados): < 130 Rojo · 130 a 159 Naranja · >= 160 Verde
+ */
+function getHeatmapCellStyle(points: number, scope: StatsScope): { bg: string; text: string } {
+  const redLimit = scope === 'clanes' ? 130 : 65;
+  const greenLimit = scope === 'clanes' ? 160 : 80;
+
+  if (points >= greenLimit) {
     return {
-      bg: 'rgba(194, 65, 59, 0.26)',
-      text: '#FCA5A5',
-    };
-  }
-  const ratio = maxVal > 0 ? value / maxVal : 0;
-  if (ratio >= 0.72) {
-    return {
-      bg: 'rgba(34, 197, 94, 0.28)',
+      bg: 'rgba(34, 197, 94, 0.30)',
       text: '#BBF7D0',
     };
   }
-  if (ratio >= 0.42) {
+  if (points >= redLimit) {
     return {
-      bg: 'rgba(245, 158, 11, 0.26)',
-      text: '#FDE68A',
+      bg: 'rgba(249, 115, 22, 0.30)',
+      text: '#FED7AA',
     };
   }
   return {
-    bg: 'rgba(194, 65, 59, 0.28)',
-    text: '#FECACA',
+    bg: 'rgba(194, 65, 59, 0.30)',
+    text: '#FCA5A5',
   };
 }
 
@@ -88,7 +88,6 @@ export const StatsView: React.FC<StatsViewProps> = ({ onSelectPlayer }) => {
   const [selectedPlayerIds, setSelectedPlayerIds] = useState<string[]>([]);
   const [selectedClanIds, setSelectedClanIds] = useState<string[]>([]);
   const [selectedMonths, setSelectedMonths] = useState<number[]>([]);
-  const [heatmapMetric, setHeatmapMetric] = useState<HeatmapMetric>('cargas');
   const [highlightedEntityId, setHighlightedEntityId] = useState<string | null>(null);
 
   const seasonMonths = useMemo(
@@ -303,24 +302,11 @@ export const StatsView: React.FC<StatsViewProps> = ({ onSelectPlayer }) => {
       ...entities.flatMap((e) => e.cumulativeSeries)
     );
 
-    // Máximo por celda para escalar el mapa de calor
-    const heatmapMax = Math.max(
-      1,
-      ...entities.flatMap((e) =>
-        activeMonthsList.map((m) =>
-          heatmapMetric === 'cargas'
-            ? (e.monthlyCounts[m.month] ?? 0)
-            : (e.monthlyPoints[m.month] ?? 0)
-        )
-      )
-    );
-
     return {
       activeMonthsList,
       timelineDates,
       entities,
       maxCumulative,
-      heatmapMax,
       totalPoints,
       activityPoints,
       bonusPoints,
@@ -338,7 +324,6 @@ export const StatsView: React.FC<StatsViewProps> = ({ onSelectPlayer }) => {
     selectedClanIds,
     selectedMonths,
     seasonMonths,
-    heatmapMetric,
   ]);
 
   if (!state || !analytics) return null;
@@ -769,39 +754,14 @@ export const StatsView: React.FC<StatsViewProps> = ({ onSelectPlayer }) => {
         </div>
       </section>
 
-      {/* Mapa de Calor: Constancia mes a mes */}
+      {/* Mapa de Calor: Constancia mes a mes (solo puntos) */}
       <section className="odisea-card rounded-2xl p-4 space-y-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-1.5">
             <Grid3X3 className="w-4 h-4 text-[#D4AF37]" />
             <h2 className="font-epic text-xs font-bold uppercase tracking-[0.14em] text-[#C9A45C]">
-              Constancia Mes a Mes
+              Constancia Mes a Mes · Puntos
             </h2>
-          </div>
-
-          <div className="inline-flex p-0.5 rounded-lg bg-[#0E1014] border border-[#262B36]">
-            <button
-              type="button"
-              onClick={() => setHeatmapMetric('cargas')}
-              className={`px-2.5 py-1 rounded-md text-[10px] font-semibold transition-colors ${
-                heatmapMetric === 'cargas'
-                  ? 'bg-[#171A21] text-[#D4AF37]'
-                  : 'text-[#9CA3AF] hover:text-[#F4F4F2]'
-              }`}
-            >
-              Cargas
-            </button>
-            <button
-              type="button"
-              onClick={() => setHeatmapMetric('puntos')}
-              className={`px-2.5 py-1 rounded-md text-[10px] font-semibold transition-colors ${
-                heatmapMetric === 'puntos'
-                  ? 'bg-[#171A21] text-[#D4AF37]'
-                  : 'text-[#9CA3AF] hover:text-[#F4F4F2]'
-              }`}
-            >
-              Puntos
-            </button>
           </div>
         </div>
 
@@ -826,79 +786,72 @@ export const StatsView: React.FC<StatsViewProps> = ({ onSelectPlayer }) => {
               </tr>
             </thead>
             <tbody>
-              {analytics.entities.map((entity) => {
-                const rowTotal =
-                  heatmapMetric === 'cargas' ? entity.totalCount : entity.totalPoints;
-                return (
-                  <tr key={entity.id}>
-                    <td className="sticky left-0 z-10 bg-[#171A21] pr-1.5">
-                      {entity.isPlayer ? (
-                        <button
-                          type="button"
-                          onClick={() => onSelectPlayer(entity.id)}
-                          className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-md bg-[#0E1014] border border-[#262B36] hover:border-[#C9A45C] text-left transition-colors"
-                        >
-                          <span
-                            className="w-2 h-2 rounded-full shrink-0"
-                            style={{ backgroundColor: entity.color }}
-                          />
-                          <span className="font-semibold text-[#F4F4F2] truncate max-w-[82px]">
-                            {entity.label}
-                          </span>
-                        </button>
-                      ) : (
-                        <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-md bg-[#0E1014] border border-[#262B36]">
-                          <span
-                            className="w-2 h-2 rounded-full shrink-0"
-                            style={{ backgroundColor: entity.color }}
-                          />
-                          <span className="font-semibold text-[#F4F4F2] truncate max-w-[96px]">
-                            {entity.label}
-                          </span>
-                        </div>
-                      )}
-                    </td>
+              {analytics.entities.map((entity) => (
+                <tr key={entity.id}>
+                  <td className="sticky left-0 z-10 bg-[#171A21] pr-1.5">
+                    {entity.isPlayer ? (
+                      <button
+                        type="button"
+                        onClick={() => onSelectPlayer(entity.id)}
+                        className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-md bg-[#0E1014] border border-[#262B36] hover:border-[#C9A45C] text-left transition-colors"
+                      >
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: entity.color }}
+                        />
+                        <span className="font-semibold text-[#F4F4F2] truncate max-w-[82px]">
+                          {entity.label}
+                        </span>
+                      </button>
+                    ) : (
+                      <div className="flex items-center gap-1.5 px-2 py-1.5 rounded-md bg-[#0E1014] border border-[#262B36]">
+                        <span
+                          className="w-2 h-2 rounded-full shrink-0"
+                          style={{ backgroundColor: entity.color }}
+                        />
+                        <span className="font-semibold text-[#F4F4F2] truncate max-w-[96px]">
+                          {entity.label}
+                        </span>
+                      </div>
+                    )}
+                  </td>
 
-                    {analytics.activeMonthsList.map((m) => {
-                      const val =
-                        heatmapMetric === 'cargas'
-                          ? (entity.monthlyCounts[m.month] ?? 0)
-                          : (entity.monthlyPoints[m.month] ?? 0);
-                      const cell = getHeatmapCellStyle(val, analytics.heatmapMax);
-                      return (
-                        <td
-                          key={m.month}
-                          className="text-center font-bold py-1.5 px-1 rounded-md border border-white/5"
-                          style={{ backgroundColor: cell.bg, color: cell.text }}
-                        >
-                          {val}
-                        </td>
-                      );
-                    })}
+                  {analytics.activeMonthsList.map((m) => {
+                    const pts = entity.monthlyPoints[m.month] ?? 0;
+                    const cell = getHeatmapCellStyle(pts, scope);
+                    return (
+                      <td
+                        key={m.month}
+                        className="text-center font-bold py-1.5 px-1 rounded-md border border-white/5"
+                        style={{ backgroundColor: cell.bg, color: cell.text }}
+                      >
+                        {pts}
+                      </td>
+                    );
+                  })}
 
-                    <td className="text-center font-extrabold py-1.5 px-1.5 rounded-md bg-[#0E1014] border border-[#262B36] text-[#F4F4F2]">
-                      {rowTotal}
-                    </td>
-                  </tr>
-                );
-              })}
+                  <td className="text-center font-extrabold py-1.5 px-1.5 rounded-md bg-[#0E1014] border border-[#262B36] text-[#F4F4F2]">
+                    {entity.totalPoints}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
 
-        {/* Leyenda cromática */}
-        <div className="flex items-center justify-end gap-3 text-[10px] text-[#9CA3AF]">
+        {/* Leyenda cromática con rangos exactos */}
+        <div className="flex items-center justify-end gap-3 text-[10px] text-[#9CA3AF] tabular-nums">
           <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-sm bg-[#C2413B]/45" />
-            Baja
+            <span className="w-2.5 h-2.5 rounded-sm bg-[#C2413B]/55" />
+            {scope === 'clanes' ? '0–129' : '0–64'}
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-sm bg-amber-500/40" />
-            Media
+            <span className="w-2.5 h-2.5 rounded-sm bg-orange-500/55" />
+            {scope === 'clanes' ? '130–159' : '65–79'}
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500/45" />
-            Alta
+            <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500/55" />
+            {scope === 'clanes' ? '160+' : '80+'}
           </span>
         </div>
       </section>

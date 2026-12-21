@@ -946,30 +946,33 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
         </div>
       </section>
 
-      {/* Configuración de Temporada & Reset Demo */}
+      {/* Control oficial de Temporada 2027 vs Período de Prueba 2026 */}
       <section className="odisea-card rounded-2xl p-4 space-y-3">
-        <div className="flex items-center gap-2">
-          <CalendarCog className="w-4 h-4 text-[#C9A45C]" />
-          <h3 className="font-epic text-xs font-bold uppercase tracking-[0.14em] text-[#C9A45C]">
-            Temporada (Prueba Dic 2026 / Oficial 2027)
-          </h3>
-        </div>
-        <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              setYearInput('2026');
-              setRefDateInput('');
-              void onSaveSeason({ ...season, year: 2026, reference_date: null });
-            }}
-            className={`px-3 py-2 rounded-xl border text-[11px] font-semibold transition-colors ${
-              season.year === 2026
-                ? 'bg-[#D4AF37]/16 border-[#D4AF37] text-[#F5DFA0]'
-                : 'bg-[#0E1014] border-[#262B36] text-[#9CA3AF]'
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CalendarCog className="w-4 h-4 text-[#C9A45C]" />
+            <h3 className="font-epic text-xs font-bold uppercase tracking-[0.14em] text-[#C9A45C]">
+              Control de Temporada
+            </h3>
+          </div>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+              season.year === 2027
+                ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-300'
+                : 'bg-amber-500/15 border-amber-400/50 text-amber-200'
             }`}
           >
-            2026 · Prueba (Dic activo)
-          </button>
+            {season.year === 2027 ? 'Temporada 2027 activa' : 'En período de prueba'}
+          </span>
+        </div>
+
+        <p className="text-[11px] text-[#9CA3AF] leading-relaxed">
+          {season.year === 2027
+            ? 'Temporada oficial 2027 activa: se permiten cargas del 1 de enero al 30 de noviembre de 2027. Podés volver a la prueba cuando quieras sin perder datos.'
+            : 'Actualmente en período de prueba (Dic 2026 habilitado). Cuando estés listo, tocá el botón para iniciar la Temporada 2027.'}
+        </p>
+
+        {season.year !== 2027 ? (
           <button
             type="button"
             onClick={() => {
@@ -977,15 +980,23 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
               setRefDateInput('');
               void onSaveSeason({ ...season, year: 2027, reference_date: null });
             }}
-            className={`px-3 py-2 rounded-xl border text-[11px] font-semibold transition-colors ${
-              season.year === 2027
-                ? 'bg-[#D4AF37]/16 border-[#D4AF37] text-[#F5DFA0]'
-                : 'bg-[#0E1014] border-[#262B36] text-[#9CA3AF]'
-            }`}
+            className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-[#C9A45C] to-[#D4AF37] text-[#0E1014] text-xs font-extrabold tracking-wide shadow-[0_6px_20px_-6px_rgba(212,175,55,0.5)] hover:brightness-105 transition-all"
           >
-            2027 · Oficial (Ene–Nov)
+            Iniciar Temporada 2027 (1 Ene – 30 Nov 2027)
           </button>
-        </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setYearInput('2026');
+              setRefDateInput('');
+              void onSaveSeason({ ...season, year: 2026, reference_date: null });
+            }}
+            className="w-full py-2.5 px-4 rounded-xl bg-[#0E1014] border border-[#C9A45C]/50 hover:border-[#D4AF37] text-[#F5DFA0] text-xs font-bold transition-colors"
+          >
+            Volver al período de prueba (Dic 2026)
+          </button>
+        )}
         <div className="grid grid-cols-2 gap-2.5">
           <div>
             <label className="block text-[10px] uppercase tracking-wider text-[#9CA3AF] mb-1">

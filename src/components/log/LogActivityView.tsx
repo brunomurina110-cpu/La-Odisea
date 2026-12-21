@@ -95,6 +95,7 @@ export const LogActivityView: React.FC<LogActivityViewProps> = ({
   const [photoPreviewUrl, setPhotoPreviewUrl] = useState<string | null>(
     editingActivity?.proof_url ?? null
   );
+  const [photoSource, setPhotoSource] = useState<'camera' | 'gallery' | null>(null);
   const [photoChanged, setPhotoChanged] = useState(false);
   const [uploadStatus, setUploadStatus] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -144,7 +145,9 @@ export const LogActivityView: React.FC<LogActivityViewProps> = ({
 
   const dateValid = isValidCompetitionDate(automaticDate, state.season.year);
   const isDecemberToday = /^\d{4}-12-\d{2}$/.test(automaticDate);
+  const isBeforeSeason2027 = state.season.year === 2027 && automaticDate < '2027-01-01';
   const needsDistance = type === 'correr' || type === 'bici';
+  const cameraOnlyPhoto = type === 'gym' || type === 'entreno';
   const driveEndpoint = resolveDriveUploadEndpoint(state.season.drive_upload_url);
   const destinationFolderLabel =
     getDriveFolderNameById(targetPlayer.drive_folder_id) ?? targetPlayer.nickname;
@@ -158,13 +161,17 @@ export const LogActivityView: React.FC<LogActivityViewProps> = ({
     (!needsDistance || (kmIsValidNumber && calc.meetsMinimum)) &&
     (!needsPhoto || hasPhoto);
 
-  const handlePhotoSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoSelect = async (
+    event: React.ChangeEvent<HTMLInputElement>,
+    source: 'camera' | 'gallery'
+  ) => {
     const file = event.target.files?.[0];
     if (!file) return;
     setUploadError(null);
     try {
       const compressed = await compressImageFile(file);
       setPhotoPreviewUrl(compressed);
+      setPhotoSource(source);
       setPhotoChanged(true);
     } catch (err) {
       setUploadError(err instanceof Error ? err.message : 'Error procesando la imagen.');
@@ -280,14 +287,16 @@ export const LogActivityView: React.FC<LogActivityViewProps> = ({
         </div>
       </div>
 
-      {/* Aviso si la fecha real cae en Diciembre */}
+      {/* Aviso si la fecha real está fuera de temporada */}
       {!dateValid && (
         <div className="flex items-center gap-2 rounded-xl bg-[#C2413B]/18 border border-[#C2413B]/50 px-3.5 py-2.5 text-xs text-[#FCA5A5]">
           <AlertTriangle className="w-4 h-4 shrink-0 text-[#EF645E]" />
           <span>
-            {isDecemberToday
-              ? 'Diciembre queda excluido del cómputo oficial de LA ODISEA (1 Ene – 30 Nov).'
-              : `La fecha actual (${automaticDate}) está fuera de la temporada ${state.season.year}.`}
+            {isBeforeSeason2027
+              ? 'La Temporada 2027 comienza el 1 de enero de 2027 (habilitada del 1 Ene al 30 Nov 2027).'
+              : isDecemberToday
+                ? 'Diciembre queda excluido del cómputo oficial de LA ODISEA (1 Ene – 30 Nov).'
+                : `La fecha actual (${automaticDate}) está fuera de la temporada ${state.season.year}.`}
           </span>
         </div>
       )}
@@ -330,6 +339,12 @@ export const LogActivityView: React.FC<LogActivityViewProps> = ({
                     setType(actType);
                     if (actType === 'correr' && !distanceInput) setDistanceInput('6');
                     if (actType === 'bici' && !distanceInput) setDistanceInput('14');
+                    // En Gym o Entrenamiento solo se permite foto tomada en el momento con cámara
+                    if ((actType === 'gym' || actType === 'entreno') && photoSource === 'gallery') {
+                      setPhotoPreviewUrl(null);
+                      setPhotoSource(null);
+                      setPhotoChanged(true);
+                    }
                   }}
                   className={`rounded-xl p-3.5 text-left transition-all border active:scale-[0.98] ${
                     selected
@@ -512,29 +527,32 @@ export const LogActivityView: React.FC<LogActivityViewProps> = ({
             <div className="absolute top-3 right-3 z-20 flex gap-1.5">
               <label className="px-2.5 py-1.5 rounded-lg bg-[#0E1014]/85 backdrop-blur-md border border-[#262B36] text-[11px] font-semibold text-[#F4F4F2] cursor-pointer hover:border-[#C9A45C] inline-flex items-center gap-1">
                 <Camera className="w-3.5 h-3.5 text-[#D4AF37]" />
-                Cámara
+                {cameraOnlyPhoto ? 'Sacar otra' : 'Cámara'}
                 <input
                   type="file"
                   accept="image/*"
                   capture="environment"
-                  onChange={(e) => void handlePhotoSelect(e)}
+                  onChange={(e) => void handlePhotoSelect(e, 'camera')}
                   className="hidden"
                 />
               </label>
-              <label className="px-2.5 py-1.5 rounded-lg bg-[#0E1014]/85 backdrop-blur-md border border-[#262B36] text-[11px] font-semibold text-[#F4F4F2] cursor-pointer hover:border-[#C9A45C] inline-flex items-center gap-1">
-                <ImagePlus className="w-3.5 h-3.5 text-[#C9A45C]" />
-                Galería
-                <input
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => void handlePhotoSelect(e)}
-                  className="hidden"
-                />
-              </label>
+              {!cameraOnlyPhoto && (
+                <label className="px-2.5 py-1.5 rounded-lg bg-[#0E1014]/85 backdrop-blur-md border border-[#262B36] text-[11px] font-semibold text-[#F4F4F2] cursor-pointer hover:border-[#C9A45C] inline-flex items-center gap-1">
+                  <ImagePlus className="w-3.5 h-3.5 text-[#C9A45C]" />
+                  Galería
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => void handlePhotoSelect(e, 'gallery')}
+                    className="hidden"
+                  />
+                </label>
+              )}
               <button
                 type="button"
                 onClick={() => {
                   setPhotoPreviewUrl(null);
+                  setPhotoSource(null);
                   setPhotoChanged(true);
                 }}
                 aria-label="Quitar foto"
@@ -544,7 +562,28 @@ export const LogActivityView: React.FC<LogActivityViewProps> = ({
               </button>
             </div>
           </div>
+        ) : cameraOnlyPhoto ? (
+          /* Gym y Entrenamiento: exclusivamente foto en el momento desde la cámara */
+          <label className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#D4AF37]/60 hover:border-[#D4AF37] bg-[#0E1014]/75 py-7 px-4 cursor-pointer transition-colors text-center active:scale-[0.98]">
+            <span className="w-12 h-12 rounded-full bg-[#D4AF37]/16 border border-[#D4AF37]/45 flex items-center justify-center text-[#D4AF37]">
+              <Camera className="w-5 h-5" />
+            </span>
+            <div>
+              <p className="text-xs font-bold text-[#F4F4F2]">Sacar foto en el momento</p>
+              <p className="text-[11px] text-[#9CA3AF] mt-0.5">
+                Para {ACTIVITY_META[type].label} solo se permite foto en vivo desde la cámara
+              </p>
+            </div>
+            <input
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={(e) => void handlePhotoSelect(e, 'camera')}
+              className="hidden"
+            />
+          </label>
         ) : (
+          /* Correr y Bici: permite sacar foto ahora o subir captura de galería */
           <div className="grid grid-cols-2 gap-2.5">
             <label className="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-[#D4AF37]/60 hover:border-[#D4AF37] bg-[#0E1014]/75 py-6 px-3 cursor-pointer transition-colors text-center active:scale-[0.98]">
               <span className="w-11 h-11 rounded-full bg-[#D4AF37]/16 border border-[#D4AF37]/45 flex items-center justify-center text-[#D4AF37]">
@@ -558,7 +597,7 @@ export const LogActivityView: React.FC<LogActivityViewProps> = ({
                 type="file"
                 accept="image/*"
                 capture="environment"
-                onChange={(e) => void handlePhotoSelect(e)}
+                onChange={(e) => void handlePhotoSelect(e, 'camera')}
                 className="hidden"
               />
             </label>
@@ -574,7 +613,7 @@ export const LogActivityView: React.FC<LogActivityViewProps> = ({
               <input
                 type="file"
                 accept="image/*"
-                onChange={(e) => void handlePhotoSelect(e)}
+                onChange={(e) => void handlePhotoSelect(e, 'gallery')}
                 className="hidden"
               />
             </label>

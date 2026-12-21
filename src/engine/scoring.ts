@@ -298,10 +298,12 @@ export function getSeasonProgress(
   let elapsedDays: number;
   let daysRemaining: number;
   let seasonCompleted = false;
+  let beforeSeasonStart = false;
 
   if (currentUtc < seasonStartUtc) {
-    elapsedDays = 1;
+    elapsedDays = 0;
     daysRemaining = totalSeasonDays;
+    beforeSeasonStart = true;
   } else if (currentUtc > seasonEndUtc) {
     elapsedDays = totalSeasonDays;
     daysRemaining = 0;
@@ -311,11 +313,17 @@ export function getSeasonProgress(
     daysRemaining = Math.round((seasonEndUtc - currentUtc) / msPerDay);
   }
 
-  const expectedPointsToDate = Math.round(
-    (ANNUAL_MINIMUM_POINTS * elapsedDays) / totalSeasonDays
-  );
-  const currentMonth = Math.min(maxMonth, Math.max(1, parsed.month));
-  const progressPct = Math.round((elapsedDays / totalSeasonDays) * 1000) / 10;
+  const expectedPointsToDate = beforeSeasonStart
+    ? 0
+    : Math.round((ANNUAL_MINIMUM_POINTS * elapsedDays) / totalSeasonDays);
+  const currentMonth = beforeSeasonStart
+    ? 1
+    : seasonCompleted
+      ? maxMonth
+      : Math.min(maxMonth, Math.max(1, parsed.month));
+  const progressPct = beforeSeasonStart
+    ? 0
+    : Math.round((elapsedDays / totalSeasonDays) * 1000) / 10;
 
   return {
     seasonYear,
