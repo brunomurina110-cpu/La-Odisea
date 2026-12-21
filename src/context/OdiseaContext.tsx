@@ -18,6 +18,7 @@ import {
   getNotificationPermission,
   requestNotificationPermission,
   sendLocalPushNotification,
+  subscribeDeviceToWebPush,
   type NotificationPermissionState,
 } from '../services/notifications';
 import { createRepository, type PersistenceBackend } from '../services/repository';
@@ -189,17 +190,41 @@ export const OdiseaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     return unsubscribe;
   }, [reloadState, repository, handleIncomingActivity]);
 
+  const syncDevicePushSubscription = useCallback(
+    async (playerId: string) => {
+      const sub = await subscribeDeviceToWebPush(playerId);
+      if (sub) {
+        try {
+          await repository.savePushSubscription(sub);
+        } catch {
+          // Silencioso si push_subscriptions aún no fue creada en Supabase
+        }
+      }
+    },
+    [repository]
+  );
+
+  // Si el jugador ya tenía permiso concedido, mantener su dispositivo vinculado en Supabase
+  useEffect(() => {
+    if (currentPlayerId && notificationPermission === 'granted') {
+      void syncDevicePushSubscription(currentPlayerId);
+    }
+  }, [currentPlayerId, notificationPermission, syncDevicePushSubscription]);
+
   const enableBrowserNotifications = useCallback(async () => {
     const perm = await requestNotificationPermission();
     setNotificationPermission(perm);
     if (perm === 'granted') {
-      showToast('Notificaciones activadas en este dispositivo', 'gold');
+      if (currentPlayerIdRef.current) {
+        await syncDevicePushSubscription(currentPlayerIdRef.current);
+      }
+      showToast('Notificaciones push activadas en este dispositivo', 'gold');
     } else if (perm === 'denied') {
       showToast('Notificaciones bloqueadas en el navegador', 'error');
     } else {
       showToast('Este navegador no admite notificaciones nativas', 'info');
     }
-  }, [showToast]);
+  }, [showToast, syncDevicePushSubscription]);
 
   const markAllNotificationsRead = useCallback(() => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
@@ -310,6 +335,8 @@ export const OdiseaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
       };
       notifiedIdsRef.current.add(activity.id);
       await repository.addActivity(activity);
+      // Dispara Web Push en segundo plano para los demás jugadores (no bloqueante)
+      void repository.triggerActivityPush(activity);
       setState((prev) =>
         prev ? { ...prev, activities: [activity, ...prev.activities] } : prev
       );

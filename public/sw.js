@@ -1,14 +1,46 @@
-const CACHE_NAME = 'la-odisea-pwa-v3';
+const CACHE_NAME = 'la-odisea-pwa-v4';
 const STATIC_ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon.svg'];
+
+// Recibe Web Push real en segundo plano (aunque la app esté cerrada o la pantalla bloqueada)
+self.addEventListener('push', (event) => {
+  let data = {
+    title: 'LA ODISEA',
+    body: 'Alguien registró una nueva actividad en el Feed.',
+    tag: 'la-odisea-push',
+    url: './',
+  };
+
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      data = { ...data, ...parsed };
+    } catch {
+      const text = event.data.text();
+      if (text) data.body = text;
+    }
+  }
+
+  event.waitUntil(
+    self.registration.showNotification(data.title, {
+      body: data.body,
+      icon: './icons/icon-192.png',
+      badge: './icons/icon-192.png',
+      tag: data.tag,
+      data: { url: data.url || './' },
+    })
+  );
+});
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || './';
+
   event.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       for (const client of clients) {
         if ('focus' in client) return client.focus();
       }
-      if (self.clients.openWindow) return self.clients.openWindow('./');
+      if (self.clients.openWindow) return self.clients.openWindow(targetUrl);
       return undefined;
     })
   );
@@ -38,7 +70,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first para navegación HTML; cache-first con fallback para estáticos
   if (event.request.mode === 'navigate') {
     event.respondWith(
       fetch(event.request)

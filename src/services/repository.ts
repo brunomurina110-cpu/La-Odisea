@@ -1,6 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { DRIVE_ROOT_FOLDER_ID } from '../config/driveFolders';
 import { createSeedState } from '../data/seed';
+import type { StoredPushSubscription } from './notifications';
 import type {
   Activity,
   MonthlyBonus,
@@ -26,6 +27,8 @@ export interface OdiseaRepository {
   updatePlayer(player: Player): Promise<Player>;
   updateTeam(team: Team): Promise<Team>;
   updateSeasonConfig(season: SeasonConfig): Promise<SeasonConfig>;
+  savePushSubscription(sub: StoredPushSubscription): Promise<void>;
+  triggerActivityPush(activity: Activity): Promise<void>;
   resetToDemo(): Promise<OdiseaState>;
   subscribe(
     onExternalChange: () => void,
@@ -144,6 +147,14 @@ class LocalStorageRepository implements OdiseaRepository {
     return season;
   }
 
+  async savePushSubscription(_sub: StoredPushSubscription): Promise<void> {
+    // En modo local no hay backend Web Push
+  }
+
+  async triggerActivityPush(_activity: Activity): Promise<void> {
+    // En modo local las pestañas se avisan vía StorageEvent
+  }
+
   async resetToDemo(): Promise<OdiseaState> {
     const seeded = createSeedState();
     this.writeRaw(seeded);
@@ -256,6 +267,32 @@ class SupabaseRepository implements OdiseaRepository {
       .upsert({ id: 'active', ...season });
     if (error) throw error;
     return season;
+  }
+
+  async savePushSubscription(sub: StoredPushSubscription): Promise<void> {
+    const { error } = await this.client
+      .from('push_subscriptions')
+      .upsert(
+        {
+          endpoint: sub.endpoint,
+          player_id: sub.player_id,
+          p256dh: sub.p256dh,
+          auth: sub.auth,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'endpoint' }
+      );
+    if (error) throw error;
+  }
+
+  async triggerActivityPush(activity: Activity): Promise<void> {
+    try {
+      await this.client.functions.invoke('send-push', {
+        body: { activity },
+      });
+    } catch {
+      // Silencioso: nunca bloquea el registro de la actividad si la Edge Function aún no se desplegó
+    }
   }
 
   async resetToDemo(): Promise<OdiseaState> {

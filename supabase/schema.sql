@@ -133,8 +133,23 @@ DROP POLICY IF EXISTS "Public write season_config" ON public.season_config;
 CREATE POLICY "Public read season_config" ON public.season_config FOR SELECT USING (true);
 CREATE POLICY "Public write season_config" ON public.season_config FOR ALL USING (true) WITH CHECK (true);
 
+-- 6. Suscripciones Web Push (notificaciones en segundo plano / celular bloqueado)
+CREATE TABLE IF NOT EXISTS public.push_subscriptions (
+  endpoint TEXT PRIMARY KEY,
+  player_id TEXT NOT NULL REFERENCES public.players(id) ON DELETE CASCADE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+ALTER TABLE public.push_subscriptions ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Public read push_subscriptions" ON public.push_subscriptions;
+DROP POLICY IF EXISTS "Public write push_subscriptions" ON public.push_subscriptions;
+CREATE POLICY "Public read push_subscriptions" ON public.push_subscriptions FOR SELECT USING (true);
+CREATE POLICY "Public write push_subscriptions" ON public.push_subscriptions FOR ALL USING (true) WITH CHECK (true);
+
 -- ============================================================================
--- 6. Datos iniciales obligatorios (4 equipos, 8 jugadores y config limpia)
+-- 7. Datos iniciales obligatorios (4 equipos, 9 jugadores y config limpia)
 --    Arranca en 0 puntos reales; luego podés editar nombres, parejas y PINs
 --    directamente desde Reglas -> Panel Admin (PIN inicial Admin: 0000).
 -- ============================================================================
