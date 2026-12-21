@@ -68,31 +68,44 @@ CREATE TABLE IF NOT EXISTS public.season_config (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- Realtime: habilitar publicación para sincronización instantánea entre los 8 amigos
-ALTER PUBLICATION supabase_realtime ADD TABLE public.teams;
-ALTER PUBLICATION supabase_realtime ADD TABLE public.players;
-ALTER PUBLICATION supabase_realtime ADD TABLE public.activities;
-ALTER PUBLICATION supabase_realtime ADD TABLE public.monthly_bonuses;
+-- Realtime: habilitar publicación de forma segura (idempotente, se puede re-ejecutar sin error)
+DO $$
+BEGIN
+  BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.teams; EXCEPTION WHEN duplicate_object THEN NULL; END;
+  BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.players; EXCEPTION WHEN duplicate_object THEN NULL; END;
+  BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.activities; EXCEPTION WHEN duplicate_object THEN NULL; END;
+  BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE public.monthly_bonuses; EXCEPTION WHEN duplicate_object THEN NULL; END;
+END $$;
 
--- Políticas RLS básicas
+-- Políticas RLS básicas (idempotentes)
 ALTER TABLE public.teams ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.players ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.activities ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.monthly_bonuses ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.season_config ENABLE ROW LEVEL SECURITY;
 
+DROP POLICY IF EXISTS "Public read teams" ON public.teams;
+DROP POLICY IF EXISTS "Public write teams" ON public.teams;
 CREATE POLICY "Public read teams" ON public.teams FOR SELECT USING (true);
 CREATE POLICY "Public write teams" ON public.teams FOR ALL USING (true) WITH CHECK (true);
 
+DROP POLICY IF EXISTS "Public read players" ON public.players;
+DROP POLICY IF EXISTS "Public write players" ON public.players;
 CREATE POLICY "Public read players" ON public.players FOR SELECT USING (true);
 CREATE POLICY "Public write players" ON public.players FOR ALL USING (true) WITH CHECK (true);
 
+DROP POLICY IF EXISTS "Public read activities" ON public.activities;
+DROP POLICY IF EXISTS "Public write activities" ON public.activities;
 CREATE POLICY "Public read activities" ON public.activities FOR SELECT USING (true);
 CREATE POLICY "Public write activities" ON public.activities FOR ALL USING (true) WITH CHECK (true);
 
+DROP POLICY IF EXISTS "Public read monthly_bonuses" ON public.monthly_bonuses;
+DROP POLICY IF EXISTS "Public write monthly_bonuses" ON public.monthly_bonuses;
 CREATE POLICY "Public read monthly_bonuses" ON public.monthly_bonuses FOR SELECT USING (true);
 CREATE POLICY "Public write monthly_bonuses" ON public.monthly_bonuses FOR ALL USING (true) WITH CHECK (true);
 
+DROP POLICY IF EXISTS "Public read season_config" ON public.season_config;
+DROP POLICY IF EXISTS "Public write season_config" ON public.season_config;
 CREATE POLICY "Public read season_config" ON public.season_config FOR SELECT USING (true);
 CREATE POLICY "Public write season_config" ON public.season_config FOR ALL USING (true) WITH CHECK (true);
 
