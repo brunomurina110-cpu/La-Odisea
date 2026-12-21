@@ -1,10 +1,13 @@
 import React, { useMemo, useState } from 'react';
 import {
   Bike,
+  Camera,
   CheckCircle2,
   Footprints,
   KeyRound,
+  Loader2,
   Target,
+  Trash2,
   TrendingDown,
   TrendingUp,
   X,
@@ -17,8 +20,10 @@ import {
   formatDisplayDate,
   isDecemberAllowedForSeason,
 } from '../../engine/scoring';
+import { compressAvatarImage } from '../../services/driveStorage';
 import type { ActivityType } from '../../types/odisea';
 import { hashPin, verifyPin } from '../../utils/pin';
+import { PlayerAvatar } from '../common/PlayerAvatar';
 import { ActivityTypeIcon, LaurelIcon } from '../icons/OdiseaIcons';
 
 interface PlayerProfileModalProps {
@@ -32,7 +37,8 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
   playerId,
   onClose,
 }) => {
-  const { state, currentPlayer, individualStandings, seasonProgress, updatePlayer } = useOdisea();
+  const { state, currentPlayer, isAdminUnlocked, individualStandings, seasonProgress, updatePlayer } =
+    useOdisea();
   const [selectedMonthIdx, setSelectedMonthIdx] = useState<number | null>(null);
   const [showPinForm, setShowPinForm] = useState(false);
   const [currentPinInput, setCurrentPinInput] = useState('');
@@ -41,6 +47,8 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
   const [pinError, setPinError] = useState<string | null>(null);
   const [pinSaved, setPinSaved] = useState(false);
   const [savingPin, setSavingPin] = useState(false);
+  const [savingAvatar, setSavingAvatar] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
 
   const stats = useMemo(() => {
     if (!playerId || !state) return null;
@@ -57,6 +65,7 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
 
   const { standing } = stats;
   const isOwnProfile = currentPlayer?.id === standing.player.id;
+  const canEditAvatar = isOwnProfile || isAdminUnlocked;
   const maxMonthPts = Math.max(
     40,
     ...stats.monthlyEvolution.map((m) => m.activityPoints + m.bonusPoints)
@@ -64,6 +73,38 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
   const activeMonthPoint =
     selectedMonthIdx !== null ? stats.monthlyEvolution[selectedMonthIdx] : null;
   const decAllowed = state ? isDecemberAllowedForSeason(state.season.year) : false;
+
+  const handleAvatarChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setAvatarError(null);
+    setSavingAvatar(true);
+    try {
+      const dataUrl = await compressAvatarImage(file);
+      await updatePlayer({
+        ...standing.player,
+        avatar_url: dataUrl,
+      });
+    } catch (err) {
+      setAvatarError(err instanceof Error ? err.message : 'No se pudo guardar la foto.');
+    } finally {
+      setSavingAvatar(false);
+      event.target.value = '';
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    setAvatarError(null);
+    setSavingAvatar(true);
+    try {
+      await updatePlayer({
+        ...standing.player,
+        avatar_url: null,
+      });
+    } finally {
+      setSavingAvatar(false);
+    }
+  };
 
   const handleChangeOwnPin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,14 +155,32 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
         {/* Cabecera fija */}
         <div className="sticky top-0 z-10 bg-[#0E1014]/95 backdrop-blur-md px-5 py-4 border-b border-[#262B36] flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div
-              className="w-11 h-11 rounded-full flex items-center justify-center text-sm font-bold text-[#F4F4F2] border shrink-0"
-              style={{
-                backgroundColor: `${standing.team?.color_accent ?? '#64748B'}22`,
-                borderColor: `${standing.team?.color_accent ?? '#64748B'}70`,
-              }}
-            >
-              {standing.player.initials}
+            <div className="relative shrink-0">
+              <PlayerAvatar
+                player={standing.player}
+                accentColor={standing.team?.color_accent ?? '#64748B'}
+                size="lg"
+                borderWidth="2"
+              />
+              {canEditAvatar && (
+                <label
+                  title="Cambiar foto de perfil"
+                  className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-[#D4AF37] text-[#0E1014] flex items-center justify-center cursor-pointer shadow-md hover:bg-[#E2BE4C] transition-colors"
+                >
+                  {savingAvatar ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Camera className="w-3 h-3" />
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => void handleAvatarChange(e)}
+                    disabled={savingAvatar}
+                    className="hidden"
+                  />
+                </label>
+              )}
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -153,6 +212,52 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
         </div>
 
         <div className="p-5 space-y-4">
+          {/* Foto de perfil editable (para tu propio perfil o Admin) */}
+          {canEditAvatar && (
+            <div className="odisea-card rounded-2xl p-3.5 space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#F4F4F2]">
+                  <Camera className="w-4 h-4 text-[#D4AF37]" />
+                  Foto de perfil
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <label className="px-3 py-1 rounded-lg bg-[#0E1014] border border-[#C9A45C]/45 text-[11px] font-semibold text-[#F5DFA0] hover:border-[#D4AF37] cursor-pointer transition-colors inline-flex items-center gap-1.5">
+                    {savingAvatar ? (
+                      <>
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                        Guardando...
+                      </>
+                    ) : standing.player.avatar_url ? (
+                      'Cambiar foto'
+                    ) : (
+                      'Agregar foto'
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => void handleAvatarChange(e)}
+                      disabled={savingAvatar}
+                      className="hidden"
+                    />
+                  </label>
+                  {standing.player.avatar_url && (
+                    <button
+                      type="button"
+                      disabled={savingAvatar}
+                      onClick={() => void handleRemoveAvatar()}
+                      aria-label="Quitar foto de perfil"
+                      title="Quitar foto de perfil"
+                      className="p-1.5 rounded-lg bg-[#0E1014] border border-[#262B36] hover:border-[#C2413B]/60 text-[#9CA3AF] hover:text-[#FCA5A5] transition-colors"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+              </div>
+              {avatarError && <p className="text-[11px] text-[#FCA5A5]">{avatarError}</p>}
+            </div>
+          )}
+
           {/* Autogestión de PIN personal (solo visible en tu propio perfil) */}
           {isOwnProfile && (
             <div className="odisea-card rounded-2xl p-3.5 space-y-2.5">

@@ -43,6 +43,42 @@ export function compressImageFile(file: File, maxDimension = 1080, quality = 0.8
   });
 }
 
+/**
+ * Recorta al centro y comprime una imagen de perfil a un cuadrado ligero (256x256 JPEG)
+ * para guardarla en players.avatar_url y sincronizarla al instante en todos los celulares.
+ */
+export function compressAvatarImage(file: File, size = 256, quality = 0.8): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('No se pudo leer la imagen seleccionada.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('El archivo no es una imagen válida.'));
+      img.onload = () => {
+        const minSide = Math.min(img.width, img.height);
+        const sx = Math.round((img.width - minSide) / 2);
+        const sy = Math.round((img.height - minSide) / 2);
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('No se pudo procesar la foto de perfil.'));
+          return;
+        }
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      if (typeof reader.result === 'string') {
+        img.src = reader.result;
+      } else {
+        reject(new Error('Formato de lectura no soportado.'));
+      }
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export function resolveDriveUploadEndpoint(configUrl?: string | null): string | null {
   const fromConfig = configUrl?.trim();
   if (fromConfig) return fromConfig;

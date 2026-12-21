@@ -7,6 +7,7 @@ import {
   isValidCompetitionDate,
 } from '../../engine/scoring';
 import type { ActivityReaction, ActivityType } from '../../types/odisea';
+import { PlayerAvatar } from '../common/PlayerAvatar';
 import { ActivityTypeIcon } from '../icons/OdiseaIcons';
 import { ActivityPhotoCard } from './ActivityPhotoCard';
 
@@ -192,15 +193,18 @@ export const FeedView: React.FC<FeedViewProps> = ({ onSelectPlayer }) => {
                     onClick={() => player && onSelectPlayer(player.id)}
                     className="flex items-center gap-2.5 min-w-0 text-left group"
                   >
-                    <span
-                      className="w-9 h-9 rounded-full flex items-center justify-center text-[11px] font-bold text-[#F4F4F2] shrink-0 border-2"
-                      style={{
-                        backgroundColor: `${team?.color_accent ?? '#64748B'}22`,
-                        borderColor: team?.color_accent ?? '#64748B',
-                      }}
-                    >
-                      {player?.initials ?? '??'}
-                    </span>
+                    {player ? (
+                      <PlayerAvatar
+                        player={player}
+                        accentColor={team?.color_accent ?? '#64748B'}
+                        size="sm"
+                        borderWidth="2"
+                      />
+                    ) : (
+                      <span className="w-9 h-9 rounded-full bg-[#262B36] flex items-center justify-center text-[11px] font-bold text-[#F4F4F2] shrink-0">
+                        ??
+                      </span>
+                    )}
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
                         <span className="text-sm font-bold text-[#F4F4F2] group-hover:text-[#D4AF37] transition-colors truncate">

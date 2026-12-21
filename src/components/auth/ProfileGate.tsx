@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowLeft, Delete, Eye, Lock, ShieldCheck } from 'lucide-react';
 import { useOdisea } from '../../context/OdiseaContext';
 import type { Player } from '../../types/odisea';
+import { PlayerAvatar } from '../common/PlayerAvatar';
 import { OdiseaEmblem } from '../icons/OdiseaIcons';
 
 export const ProfileGate: React.FC = () => {
@@ -75,15 +76,7 @@ export const ProfileGate: React.FC = () => {
                   className="odisea-card rounded-xl p-3.5 text-left transition-all duration-150 hover:border-[#C9A45C]/55 active:scale-[0.98] group"
                 >
                   <div className="flex items-center gap-2.5">
-                    <div
-                      className="w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold tracking-wider text-[#F4F4F2] shrink-0 border"
-                      style={{
-                        backgroundColor: `${accent}1A`,
-                        borderColor: `${accent}66`,
-                      }}
-                    >
-                      {player.initials}
-                    </div>
+                    <PlayerAvatar player={player} accentColor={accent} size="md" />
                     <div className="min-w-0">
                       <div className="flex items-center gap-1">
                         <span className="text-sm font-semibold text-[#F4F4F2] truncate group-hover:text-[#C9A45C] transition-colors">
@@ -135,8 +128,8 @@ export const ProfileGate: React.FC = () => {
           </button>
 
           <div className="odisea-card rounded-2xl p-6 w-full text-center">
-            <div className="w-14 h-14 rounded-full mx-auto mb-3 flex items-center justify-center text-base font-bold text-[#F4F4F2] border border-[#C9A45C]/50 bg-[#C9A45C]/15">
-              {selectedPlayer.initials}
+            <div className="flex justify-center mb-3">
+              <PlayerAvatar player={selectedPlayer} accentColor="#C9A45C" size="xl" />
             </div>
             <h2 className="text-base font-bold text-[#F4F4F2]">{selectedPlayer.name}</h2>
             <p className="text-xs text-[#9CA3AF] mt-0.5 flex items-center justify-center gap-1.5">

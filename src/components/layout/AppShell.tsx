@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useOdisea } from '../../context/OdiseaContext';
 import type { ActiveTab } from '../../types/odisea';
+import { PlayerAvatar } from '../common/PlayerAvatar';
 import { OdiseaEmblem } from '../icons/OdiseaIcons';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -180,9 +181,7 @@ export const AppShell: React.FC<AppShellProps> = ({
                 }`}
                 title={isBrunoAdmin ? 'Perfil y Panel de Admin' : 'Ver mi perfil y cambiar mi PIN'}
               >
-                <span className="w-6 h-6 rounded-full bg-[#C9A45C]/20 border border-[#C9A45C]/50 text-[10px] font-bold text-[#F4F4F2] flex items-center justify-center">
-                  {currentPlayer.initials}
-                </span>
+                <PlayerAvatar player={currentPlayer} accentColor="#C9A45C" size="xs" />
                 <span className="text-xs font-medium text-[#F4F4F2] max-w-[68px] truncate">
                   {currentPlayer.nickname}
                 </span>

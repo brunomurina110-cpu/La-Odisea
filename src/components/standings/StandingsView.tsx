@@ -7,6 +7,7 @@ import {
   isDecemberAllowedForSeason,
 } from '../../engine/scoring';
 import type { ConstructorStanding, IndividualStanding } from '../../types/odisea';
+import { PlayerAvatar } from '../common/PlayerAvatar';
 import {
   LaurelIcon,
   MedalBadgeIcon,
@@ -252,15 +253,7 @@ const IndividualCard: React.FC<{
             )}
           </div>
 
-          <div
-            className="w-10 h-10 rounded-full flex items-center justify-center text-xs font-bold text-[#F4F4F2] shrink-0 border"
-            style={{
-              backgroundColor: `${accentColor}20`,
-              borderColor: `${accentColor}66`,
-            }}
-          >
-            {row.player.initials}
-          </div>
+          <PlayerAvatar player={row.player} accentColor={accentColor} size="md" />
 
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">

@@ -5,6 +5,7 @@ import {
   computeMonthlyStandings,
   getSeasonMonths,
 } from '../../engine/scoring';
+import { PlayerAvatar } from '../common/PlayerAvatar';
 import { LaurelIcon } from '../icons/OdiseaIcons';
 
 interface MonthlyViewProps {
@@ -283,6 +284,11 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
                   >
                     {row.rank}°
                   </span>
+                  <PlayerAvatar
+                    player={row.player}
+                    accentColor={row.team?.color_accent ?? '#64748B'}
+                    size="sm"
+                  />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="text-sm font-semibold text-[#F4F4F2] truncate">
