@@ -1,0 +1,275 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { DRIVE_ROOT_FOLDER_ID } from '../config/driveFolders';
+import { createSeedState } from '../data/seed';
+import type {
+  Activity,
+  MonthlyBonus,
+  OdiseaState,
+  Player,
+  SeasonConfig,
+  Team,
+} from '../types/odisea';
+
+// v3 separa la foto de fondo del overlay HUD dinámico de LA ODISEA
+const STORAGE_KEY = 'la_odisea_state_v3';
+
+export type PersistenceBackend = 'local' | 'supabase';
+
+export interface OdiseaRepository {
+  readonly backend: PersistenceBackend;
+  loadState(): Promise<OdiseaState>;
+  addActivity(activity: Activity): Promise<Activity>;
+  updateActivity(activity: Activity): Promise<Activity>;
+  deleteActivity(activityId: string): Promise<void>;
+  upsertMonthlyBonus(bonus: MonthlyBonus): Promise<MonthlyBonus>;
+  deleteMonthlyBonus(month: number, year: number): Promise<void>;
+  updatePlayer(player: Player): Promise<Player>;
+  updateTeam(team: Team): Promise<Team>;
+  updateSeasonConfig(season: SeasonConfig): Promise<SeasonConfig>;
+  resetToDemo(): Promise<OdiseaState>;
+  subscribe(onExternalChange: () => void): () => void;
+}
+
+function hydrateStateDefaults(parsed: OdiseaState): OdiseaState {
+  const fallback = createSeedState();
+  return {
+    ...parsed,
+    players: parsed.players.map((p) => ({
+      ...p,
+      drive_folder_id: p.drive_folder_id ?? null,
+    })),
+    season: {
+      ...fallback.season,
+      ...parsed.season,
+      drive_root_folder_id: parsed.season?.drive_root_folder_id || DRIVE_ROOT_FOLDER_ID,
+      drive_upload_url: parsed.season?.drive_upload_url ?? null,
+    },
+  };
+}
+
+class LocalStorageRepository implements OdiseaRepository {
+  readonly backend: PersistenceBackend = 'local';
+
+  private readRaw(): OdiseaState {
+    try {
+      const raw = window.localStorage.getItem(STORAGE_KEY);
+      if (!raw) {
+        const seeded = createSeedState();
+        this.writeRaw(seeded);
+        return seeded;
+      }
+      const parsed = JSON.parse(raw) as OdiseaState;
+      if (!parsed.players || !parsed.teams || !parsed.activities) {
+        const seeded = createSeedState();
+        this.writeRaw(seeded);
+        return seeded;
+      }
+      return hydrateStateDefaults(parsed);
+    } catch {
+      return createSeedState();
+    }
+  }
+
+  private writeRaw(state: OdiseaState): void {
+    try {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Ignorar errores de cuota en modo privado
+    }
+  }
+
+  async loadState(): Promise<OdiseaState> {
+    return this.readRaw();
+  }
+
+  async addActivity(activity: Activity): Promise<Activity> {
+    const state = this.readRaw();
+    state.activities = [activity, ...state.activities];
+    this.writeRaw(state);
+    return activity;
+  }
+
+  async updateActivity(activity: Activity): Promise<Activity> {
+    const state = this.readRaw();
+    state.activities = state.activities.map((a) => (a.id === activity.id ? activity : a));
+    this.writeRaw(state);
+    return activity;
+  }
+
+  async deleteActivity(activityId: string): Promise<void> {
+    const state = this.readRaw();
+    state.activities = state.activities.filter((a) => a.id !== activityId);
+    this.writeRaw(state);
+  }
+
+  async upsertMonthlyBonus(bonus: MonthlyBonus): Promise<MonthlyBonus> {
+    const state = this.readRaw();
+    const filtered = state.monthly_bonuses.filter(
+      (b) => !(b.month === bonus.month && b.year === bonus.year)
+    );
+    state.monthly_bonuses = [...filtered, bonus].sort((a, b) => a.month - b.month);
+    this.writeRaw(state);
+    return bonus;
+  }
+
+  async deleteMonthlyBonus(month: number, year: number): Promise<void> {
+    const state = this.readRaw();
+    state.monthly_bonuses = state.monthly_bonuses.filter(
+      (b) => !(b.month === month && b.year === year)
+    );
+    this.writeRaw(state);
+  }
+
+  async updatePlayer(player: Player): Promise<Player> {
+    const state = this.readRaw();
+    state.players = state.players.map((p) => (p.id === player.id ? player : p));
+    this.writeRaw(state);
+    return player;
+  }
+
+  async updateTeam(team: Team): Promise<Team> {
+    const state = this.readRaw();
+    state.teams = state.teams.map((t) => (t.id === team.id ? team : t));
+    this.writeRaw(state);
+    return team;
+  }
+
+  async updateSeasonConfig(season: SeasonConfig): Promise<SeasonConfig> {
+    const state = this.readRaw();
+    state.season = season;
+    this.writeRaw(state);
+    return season;
+  }
+
+  async resetToDemo(): Promise<OdiseaState> {
+    const seeded = createSeedState();
+    this.writeRaw(seeded);
+    return seeded;
+  }
+
+  subscribe(onExternalChange: () => void): () => void {
+    const handler = (event: StorageEvent) => {
+      if (event.key === STORAGE_KEY) {
+        onExternalChange();
+      }
+    };
+    window.addEventListener('storage', handler);
+    return () => window.removeEventListener('storage', handler);
+  }
+}
+
+class SupabaseRepository implements OdiseaRepository {
+  readonly backend: PersistenceBackend = 'supabase';
+  private client: SupabaseClient;
+
+  constructor(url: string, anonKey: string) {
+    this.client = createClient(url, anonKey);
+  }
+
+  async loadState(): Promise<OdiseaState> {
+    const [teamsRes, playersRes, activitiesRes, bonusesRes, seasonRes] = await Promise.all([
+      this.client.from('teams').select('*'),
+      this.client.from('players').select('*'),
+      this.client.from('activities').select('*').order('date', { ascending: false }),
+      this.client.from('monthly_bonuses').select('*').order('month', { ascending: true }),
+      this.client.from('season_config').select('*').eq('id', 'active').maybeSingle(),
+    ]);
+
+    const fallback = createSeedState();
+    return hydrateStateDefaults({
+      teams: (teamsRes.data as Team[] | null)?.length ? (teamsRes.data as Team[]) : fallback.teams,
+      players: (playersRes.data as Player[] | null)?.length
+        ? (playersRes.data as Player[])
+        : fallback.players,
+      activities: (activitiesRes.data as Activity[] | null) ?? [],
+      monthly_bonuses: (bonusesRes.data as MonthlyBonus[] | null) ?? [],
+      season: (seasonRes.data as SeasonConfig | null) ?? fallback.season,
+    });
+  }
+
+  async addActivity(activity: Activity): Promise<Activity> {
+    const { error } = await this.client.from('activities').insert(activity);
+    if (error) throw error;
+    return activity;
+  }
+
+  async updateActivity(activity: Activity): Promise<Activity> {
+    const { error } = await this.client.from('activities').update(activity).eq('id', activity.id);
+    if (error) throw error;
+    return activity;
+  }
+
+  async deleteActivity(activityId: string): Promise<void> {
+    const { error } = await this.client.from('activities').delete().eq('id', activityId);
+    if (error) throw error;
+  }
+
+  async upsertMonthlyBonus(bonus: MonthlyBonus): Promise<MonthlyBonus> {
+    const { error } = await this.client
+      .from('monthly_bonuses')
+      .upsert(bonus, { onConflict: 'month,year' });
+    if (error) throw error;
+    return bonus;
+  }
+
+  async deleteMonthlyBonus(month: number, year: number): Promise<void> {
+    const { error } = await this.client
+      .from('monthly_bonuses')
+      .delete()
+      .eq('month', month)
+      .eq('year', year);
+    if (error) throw error;
+  }
+
+  async updatePlayer(player: Player): Promise<Player> {
+    const { error } = await this.client.from('players').update(player).eq('id', player.id);
+    if (error) throw error;
+    return player;
+  }
+
+  async updateTeam(team: Team): Promise<Team> {
+    const { error } = await this.client.from('teams').update(team).eq('id', team.id);
+    if (error) throw error;
+    return team;
+  }
+
+  async updateSeasonConfig(season: SeasonConfig): Promise<SeasonConfig> {
+    const { error } = await this.client
+      .from('season_config')
+      .upsert({ id: 'active', ...season });
+    if (error) throw error;
+    return season;
+  }
+
+  async resetToDemo(): Promise<OdiseaState> {
+    return createSeedState();
+  }
+
+  subscribe(onExternalChange: () => void): () => void {
+    const channel = this.client
+      .channel('odisea-realtime')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'activities' }, onExternalChange)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'monthly_bonuses' },
+        onExternalChange
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'players' }, onExternalChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'teams' }, onExternalChange)
+      .subscribe();
+
+    return () => {
+      void this.client.removeChannel(channel);
+    };
+  }
+}
+
+export function createRepository(): OdiseaRepository {
+  const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
+
+  if (url && anonKey && url.trim().length > 0 && anonKey.trim().length > 0) {
+    return new SupabaseRepository(url.trim(), anonKey.trim());
+  }
+  return new LocalStorageRepository();
+}

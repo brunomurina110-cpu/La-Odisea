@@ -1,0 +1,639 @@
+import type {
+  Activity,
+  ActivityPointCalculation,
+  ActivityType,
+  ChallengeStatus,
+  ConstructorStanding,
+  IndividualStanding,
+  MonthlyBonus,
+  MonthlyStanding,
+  PaceStatus,
+  Player,
+  PlayerMonthlyEvolution,
+  PlayerProfileStats,
+  SeasonProgress,
+  Team,
+} from '../types/odisea';
+
+export const ANNUAL_MINIMUM_POINTS = 720;
+export const WEEKLY_PACE_TARGET = 15;
+export const MONTHLY_BONUS_POINTS = 10 as const;
+
+export const COMPETITION_MONTHS = [
+  { month: 1, name: 'Enero', short: 'Ene' },
+  { month: 2, name: 'Febrero', short: 'Feb' },
+  { month: 3, name: 'Marzo', short: 'Mar' },
+  { month: 4, name: 'Abril', short: 'Abr' },
+  { month: 5, name: 'Mayo', short: 'May' },
+  { month: 6, name: 'Junio', short: 'Jun' },
+  { month: 7, name: 'Julio', short: 'Jul' },
+  { month: 8, name: 'Agosto', short: 'Ago' },
+  { month: 9, name: 'Septiembre', short: 'Sep' },
+  { month: 10, name: 'Octubre', short: 'Oct' },
+  { month: 11, name: 'Noviembre', short: 'Nov' },
+] as const;
+
+export const ACTIVITY_META: Record<
+  ActivityType,
+  {
+    label: string;
+    shortLabel: string;
+    unit: string | null;
+    summary: string;
+  }
+> = {
+  gym: {
+    label: 'Gym',
+    shortLabel: 'Gym',
+    unit: null,
+    summary: '5 pts por sesión',
+  },
+  entreno: {
+    label: 'Entreno',
+    shortLabel: 'Entreno',
+    unit: null,
+    summary: '5 pts por sesión',
+  },
+  correr: {
+    label: 'Correr',
+    shortLabel: 'Correr',
+    unit: 'km',
+    summary: '6k: 5 · 8k: 6 · 10k: 7 · 15k+: 20',
+  },
+  bici: {
+    label: 'Bici',
+    shortLabel: 'Bici',
+    unit: 'km',
+    summary: '14k: 5 · 20k+: 6',
+  },
+  desafio: {
+    label: 'Desafío',
+    shortLabel: 'Desafío',
+    unit: null,
+    summary: 'Cumplido +30 · Fallado -10',
+  },
+};
+
+/**
+ * Motor estricto de puntuación de actividades de LA ODISEA.
+ * Tramos NO acumulativos para Correr y Bici.
+ */
+export function calculateActivityPoints(params: {
+  type: ActivityType;
+  distanceKm?: number | null;
+  challengeStatus?: ChallengeStatus | null;
+}): ActivityPointCalculation {
+  const { type, distanceKm, challengeStatus } = params;
+
+  switch (type) {
+    case 'gym':
+      return {
+        points: 5,
+        meetsMinimum: true,
+        tierLabel: 'Sesión de Gym',
+        warning: null,
+      };
+
+    case 'entreno':
+      return {
+        points: 5,
+        meetsMinimum: true,
+        tierLabel: 'Sesión de Entreno',
+        warning: null,
+      };
+
+    case 'correr': {
+      const km = typeof distanceKm === 'number' && !Number.isNaN(distanceKm) ? distanceKm : 0;
+      if (km < 6) {
+        return {
+          points: 0,
+          meetsMinimum: false,
+          tierLabel: 'Bajo mínimo (< 6 km)',
+          warning: 'No alcanza el mínimo de 6 km para sumar puntos en Correr.',
+        };
+      }
+      if (km < 8) {
+        return {
+          points: 5,
+          meetsMinimum: true,
+          tierLabel: 'Tramo 6 – 7.99 km',
+          warning: null,
+        };
+      }
+      if (km < 10) {
+        return {
+          points: 6,
+          meetsMinimum: true,
+          tierLabel: 'Tramo 8 – 9.99 km',
+          warning: null,
+        };
+      }
+      if (km < 15) {
+        return {
+          points: 7,
+          meetsMinimum: true,
+          tierLabel: 'Tramo 10 – 14.99 km',
+          warning: null,
+        };
+      }
+      return {
+        points: 20,
+        meetsMinimum: true,
+        tierLabel: 'Fondo épico (≥ 15 km)',
+        warning: null,
+      };
+    }
+
+    case 'bici': {
+      const km = typeof distanceKm === 'number' && !Number.isNaN(distanceKm) ? distanceKm : 0;
+      if (km < 14) {
+        return {
+          points: 0,
+          meetsMinimum: false,
+          tierLabel: 'Bajo mínimo (< 14 km)',
+          warning: 'No alcanza el mínimo de 14 km para sumar puntos en Bici.',
+        };
+      }
+      if (km < 20) {
+        return {
+          points: 5,
+          meetsMinimum: true,
+          tierLabel: 'Tramo 14 – 19.99 km',
+          warning: null,
+        };
+      }
+      return {
+        points: 6,
+        meetsMinimum: true,
+        tierLabel: 'Tramo ≥ 20 km',
+        warning: null,
+      };
+    }
+
+    case 'desafio': {
+      if (challengeStatus === 'failed') {
+        return {
+          points: -10,
+          meetsMinimum: true,
+          tierLabel: 'Desafío fallado',
+          warning: null,
+        };
+      }
+      return {
+        points: 30,
+        meetsMinimum: true,
+        tierLabel: 'Desafío cumplido',
+        warning: null,
+      };
+    }
+  }
+}
+
+/**
+ * Parsea YYYY-MM-DD de forma segura sin problemas de huso horario.
+ */
+export function parseIsoDate(dateStr: string): { year: number; month: number; day: number } | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateStr.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const probe = new Date(Date.UTC(year, month - 1, day));
+  if (
+    probe.getUTCFullYear() !== year ||
+    probe.getUTCMonth() + 1 !== month ||
+    probe.getUTCDate() !== day
+  ) {
+    return null;
+  }
+  return { year, month, day };
+}
+
+/**
+ * Valida estrictamente que la fecha pertenezca a la ventana de competencia:
+ * 1 de enero al 30 de noviembre del año de temporada. Diciembre SIEMPRE queda excluido.
+ */
+export function isValidCompetitionDate(dateStr: string, seasonYear: number): boolean {
+  const parsed = parseIsoDate(dateStr);
+  if (!parsed) return false;
+  if (parsed.year !== seasonYear) return false;
+  return parsed.month >= 1 && parsed.month <= 11;
+}
+
+export function formatIsoDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function formatDisplayDate(dateStr: string): string {
+  const parsed = parseIsoDate(dateStr);
+  if (!parsed) return dateStr;
+  const monthObj = COMPETITION_MONTHS.find((m) => m.month === parsed.month);
+  const monthLabel = monthObj ? monthObj.short : 'Dic';
+  return `${parsed.day} ${monthLabel}`;
+}
+
+export function isLeapYear(year: number): boolean {
+  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+}
+
+/**
+ * Calcula el progreso de la temporada (1 Ene – 30 Nov) y el objetivo proporcional esperado
+ * para determinar si cada jugador va "Al día", "Adelantado +X pts" o "Atrasado -X pts".
+ */
+export function getSeasonProgress(
+  seasonYear: number,
+  referenceDateStr: string | null,
+  now: Date = new Date()
+): SeasonProgress {
+  const effectiveStr = referenceDateStr ?? formatIsoDate(now);
+  const parsed = parseIsoDate(effectiveStr) ?? {
+    year: seasonYear,
+    month: Math.min(11, now.getMonth() + 1),
+    day: now.getDate(),
+  };
+
+  const seasonStartUtc = Date.UTC(seasonYear, 0, 1); // 1 enero
+  const seasonEndUtc = Date.UTC(seasonYear, 10, 30); // 30 noviembre
+  const msPerDay = 86_400_000;
+  const totalSeasonDays = Math.round((seasonEndUtc - seasonStartUtc) / msPerDay) + 1;
+
+  const currentUtc = Date.UTC(parsed.year, parsed.month - 1, parsed.day);
+  const isDecemberNow = parsed.month === 12 && parsed.year === seasonYear;
+
+  let elapsedDays: number;
+  let daysRemaining: number;
+  let seasonCompleted = false;
+
+  if (currentUtc < seasonStartUtc) {
+    elapsedDays = 1;
+    daysRemaining = totalSeasonDays;
+  } else if (currentUtc > seasonEndUtc) {
+    elapsedDays = totalSeasonDays;
+    daysRemaining = 0;
+    seasonCompleted = true;
+  } else {
+    elapsedDays = Math.round((currentUtc - seasonStartUtc) / msPerDay) + 1;
+    daysRemaining = Math.round((seasonEndUtc - currentUtc) / msPerDay);
+  }
+
+  const expectedPointsToDate = Math.round(
+    (ANNUAL_MINIMUM_POINTS * elapsedDays) / totalSeasonDays
+  );
+  const currentMonth = Math.min(11, Math.max(1, parsed.month));
+  const progressPct = Math.round((elapsedDays / totalSeasonDays) * 1000) / 10;
+
+  return {
+    seasonYear,
+    referenceDate: effectiveStr,
+    totalSeasonDays,
+    elapsedDays,
+    daysRemaining,
+    expectedPointsToDate,
+    currentMonth,
+    seasonCompleted,
+    isDecemberNow,
+    progressPct,
+  };
+}
+
+/**
+ * Calcula la Liga Individual (1° al 8°) con progreso hacia 720 pts, indicador de ritmo,
+ * detección exacta de empates y zonas de premio / castigo.
+ */
+export function computeIndividualStandings(
+  players: Player[],
+  teams: Team[],
+  activities: Activity[],
+  monthlyBonuses: MonthlyBonus[],
+  seasonYear: number,
+  referenceDateStr: string | null,
+  now: Date = new Date()
+): IndividualStanding[] {
+  const teamMap = new Map(teams.map((t) => [t.id, t]));
+  const seasonProgress = getSeasonProgress(seasonYear, referenceDateStr, now);
+
+  const validActivities = activities.filter((a) => isValidCompetitionDate(a.date, seasonYear));
+  const validBonuses = monthlyBonuses.filter(
+    (b) => b.year === seasonYear && b.month >= 1 && b.month <= 11
+  );
+
+  const rawRows = players.map((player) => {
+    const playerActivities = validActivities.filter((a) => a.player_id === player.id);
+    const playerBonuses = validBonuses.filter((b) => b.player_id === player.id);
+
+    const activityPoints = playerActivities.reduce((sum, a) => sum + a.points, 0);
+    const bonusPoints = playerBonuses.reduce((sum, b) => sum + b.points, 0);
+    const totalPoints = activityPoints + bonusPoints;
+
+    const goalProgressPct = Math.max(
+      0,
+      Math.min(100, Math.round((totalPoints / ANNUAL_MINIMUM_POINTS) * 1000) / 10)
+    );
+    const expectedPoints = seasonProgress.expectedPointsToDate;
+    const paceDiff = totalPoints - expectedPoints;
+    const paceStatus: PaceStatus =
+      paceDiff > 0 ? 'ahead' : paceDiff < 0 ? 'behind' : 'on_track';
+
+    const projectedAnnual =
+      seasonProgress.elapsedDays > 0
+        ? Math.round((totalPoints / seasonProgress.elapsedDays) * seasonProgress.totalSeasonDays)
+        : totalPoints;
+
+    const fallbackTeam: Team = {
+      id: player.team_id,
+      name: 'Sin equipo',
+      color_accent: '#64748B',
+    };
+
+    return {
+      player,
+      team: teamMap.get(player.team_id) ?? fallbackTeam,
+      activityPoints,
+      bonusPoints,
+      totalPoints,
+      monthlyWins: playerBonuses.length,
+      activitiesCount: playerActivities.length,
+      goalTarget: ANNUAL_MINIMUM_POINTS,
+      goalProgressPct,
+      expectedPoints,
+      paceDiff,
+      paceStatus,
+      projectedAnnual,
+    };
+  });
+
+  // Ordenar por puntaje total descendente, luego por nombre para orden estable visual
+  rawRows.sort((a, b) => {
+    if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
+    return a.player.name.localeCompare(b.player.name, 'es');
+  });
+
+  const minScore = rawRows.length > 0 ? rawRows[rawRows.length - 1].totalPoints : 0;
+
+  return rawRows.map((row, idx) => {
+    // Ranking estándar de competencia (si hay empate en 3°, ambos son 3° y el siguiente es 5°)
+    let rank = idx + 1;
+    if (idx > 0 && rawRows[idx - 1].totalPoints === row.totalPoints) {
+      let firstSameIdx = idx - 1;
+      while (firstSameIdx > 0 && rawRows[firstSameIdx - 1].totalPoints === row.totalPoints) {
+        firstSameIdx--;
+      }
+      rank = firstSameIdx + 1;
+    }
+
+    const tiedWithIds = rawRows
+      .filter((other) => other.player.id !== row.player.id && other.totalPoints === row.totalPoints)
+      .map((other) => other.player.id);
+    const isTied = tiedWithIds.length > 0;
+
+    // Zonas de premio / castigo
+    let zone: IndividualStanding['zone'] = 'neutral';
+    if (rank === 1) {
+      zone = 'gold';
+    } else if (rank === 2) {
+      zone = 'silver';
+    } else if (row.totalPoints === minScore && rawRows.length >= 3) {
+      zone = 'asado';
+    }
+
+    return {
+      ...row,
+      rank,
+      isTied,
+      tiedWithIds,
+      zone,
+    };
+  });
+}
+
+/**
+ * Calcula el Torneo de Constructores (4 parejas).
+ * Puntaje exacto = suma de los puntos totales de ambos integrantes (actividades + desafíos + bonos).
+ */
+export function computeConstructorStandings(
+  individualStandings: IndividualStanding[],
+  teams: Team[]
+): ConstructorStanding[] {
+  const rawTeams = teams.map((team) => {
+    const members = individualStandings
+      .filter((s) => s.player.team_id === team.id)
+      .sort((a, b) => b.totalPoints - a.totalPoints);
+
+    const activityPoints = members.reduce((sum, m) => sum + m.activityPoints, 0);
+    const bonusPoints = members.reduce((sum, m) => sum + m.bonusPoints, 0);
+    const totalPoints = members.reduce((sum, m) => sum + m.totalPoints, 0);
+
+    return {
+      team,
+      members,
+      activityPoints,
+      bonusPoints,
+      totalPoints,
+    };
+  });
+
+  rawTeams.sort((a, b) => {
+    if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
+    return a.team.name.localeCompare(b.team.name, 'es');
+  });
+
+  const minScore = rawTeams.length > 0 ? rawTeams[rawTeams.length - 1].totalPoints : 0;
+
+  return rawTeams.map((row, idx) => {
+    let rank = idx + 1;
+    if (idx > 0 && rawTeams[idx - 1].totalPoints === row.totalPoints) {
+      let firstSameIdx = idx - 1;
+      while (firstSameIdx > 0 && rawTeams[firstSameIdx - 1].totalPoints === row.totalPoints) {
+        firstSameIdx--;
+      }
+      rank = firstSameIdx + 1;
+    }
+
+    const tiedWithIds = rawTeams
+      .filter((other) => other.team.id !== row.team.id && other.totalPoints === row.totalPoints)
+      .map((other) => other.team.id);
+    const isTied = tiedWithIds.length > 0;
+
+    let zone: ConstructorStanding['zone'] = 'neutral';
+    if (rank === 1) {
+      zone = 'gold';
+    } else if (row.totalPoints === minScore && rawTeams.length >= 2) {
+      zone = 'asado_after';
+    }
+
+    return {
+      ...row,
+      rank,
+      isTied,
+      tiedWithIds,
+      zone,
+    };
+  });
+}
+
+/**
+ * Calcula el ranking exclusivo de un mes calendario (1=Ene .. 11=Nov).
+ * REGLA CLAVE: Solo computa actividades y desafíos cargados en ese mes.
+ * Los bonos mensuales de +10 pts NO alteran el ranking mensual de ningún mes.
+ */
+export function computeMonthlyStandings(
+  players: Player[],
+  teams: Team[],
+  activities: Activity[],
+  monthlyBonuses: MonthlyBonus[],
+  month: number,
+  seasonYear: number
+): MonthlyStanding[] {
+  const teamMap = new Map(teams.map((t) => [t.id, t]));
+  const monthActivities = activities.filter((a) => {
+    const parsed = parseIsoDate(a.date);
+    return parsed !== null && parsed.year === seasonYear && parsed.month === month;
+  });
+
+  const existingBonus = monthlyBonuses.find(
+    (b) => b.year === seasonYear && b.month === month
+  );
+
+  const rawRows = players.map((player) => {
+    const mine = monthActivities.filter((a) => a.player_id === player.id);
+    const monthlyPoints = mine.reduce((sum, a) => sum + a.points, 0);
+    const fallbackTeam: Team = {
+      id: player.team_id,
+      name: 'Sin equipo',
+      color_accent: '#64748B',
+    };
+
+    return {
+      player,
+      team: teamMap.get(player.team_id) ?? fallbackTeam,
+      monthlyPoints,
+      activitiesCount: mine.length,
+      hasWonBonus: existingBonus?.player_id === player.id,
+    };
+  });
+
+  rawRows.sort((a, b) => {
+    if (b.monthlyPoints !== a.monthlyPoints) return b.monthlyPoints - a.monthlyPoints;
+    return a.player.name.localeCompare(b.player.name, 'es');
+  });
+
+  return rawRows.map((row, idx) => {
+    let rank = idx + 1;
+    if (idx > 0 && rawRows[idx - 1].monthlyPoints === row.monthlyPoints) {
+      let firstSameIdx = idx - 1;
+      while (firstSameIdx > 0 && rawRows[firstSameIdx - 1].monthlyPoints === row.monthlyPoints) {
+        firstSameIdx--;
+      }
+      rank = firstSameIdx + 1;
+    }
+
+    const tiedWithIds = rawRows
+      .filter(
+        (other) =>
+          other.player.id !== row.player.id &&
+          other.monthlyPoints === row.monthlyPoints &&
+          row.monthlyPoints > 0
+      )
+      .map((other) => other.player.id);
+
+    return {
+      ...row,
+      rank,
+      isTied: tiedWithIds.length > 0,
+      tiedWithIds,
+    };
+  });
+}
+
+/**
+ * Estadísticas detalladas para el perfil del jugador.
+ */
+export function computePlayerProfileStats(
+  playerId: string,
+  individualStandings: IndividualStanding[],
+  activities: Activity[],
+  monthlyBonuses: MonthlyBonus[],
+  seasonYear: number
+): PlayerProfileStats | null {
+  const standing = individualStandings.find((s) => s.player.id === playerId);
+  if (!standing) return null;
+
+  const playerActivities = activities
+    .filter((a) => a.player_id === playerId && isValidCompetitionDate(a.date, seasonYear))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
+
+  const playerBonuses = monthlyBonuses
+    .filter((b) => b.player_id === playerId && b.year === seasonYear)
+    .sort((a, b) => a.month - b.month);
+
+  const breakdownByType: Record<ActivityType, { count: number; points: number }> = {
+    gym: { count: 0, points: 0 },
+    entreno: { count: 0, points: 0 },
+    correr: { count: 0, points: 0 },
+    bici: { count: 0, points: 0 },
+    desafio: { count: 0, points: 0 },
+  };
+
+  let totalRunningKm = 0;
+  let totalCyclingKm = 0;
+  let longestRunKm = 0;
+  let longestRideKm = 0;
+  let challengesCompleted = 0;
+  let challengesFailed = 0;
+
+  for (const act of playerActivities) {
+    breakdownByType[act.type].count += 1;
+    breakdownByType[act.type].points += act.points;
+
+    if (act.type === 'correr' && act.distance_km) {
+      totalRunningKm += act.distance_km;
+      if (act.distance_km > longestRunKm) longestRunKm = act.distance_km;
+    }
+    if (act.type === 'bici' && act.distance_km) {
+      totalCyclingKm += act.distance_km;
+      if (act.distance_km > longestRideKm) longestRideKm = act.distance_km;
+    }
+    if (act.type === 'desafio') {
+      if (act.challenge_status === 'completed') challengesCompleted += 1;
+      if (act.challenge_status === 'failed') challengesFailed += 1;
+    }
+  }
+
+  let cumulative = 0;
+  const monthlyEvolution: PlayerMonthlyEvolution[] = COMPETITION_MONTHS.map((m) => {
+    const mActs = playerActivities.filter((a) => {
+      const parsed = parseIsoDate(a.date);
+      return parsed?.month === m.month;
+    });
+    const activityPoints = mActs.reduce((sum, a) => sum + a.points, 0);
+    const wonMonth = playerBonuses.some((b) => b.month === m.month);
+    const bonusPoints = wonMonth ? MONTHLY_BONUS_POINTS : 0;
+    cumulative += activityPoints + bonusPoints;
+
+    return {
+      month: m.month,
+      shortLabel: m.short,
+      activityPoints,
+      bonusPoints,
+      cumulativePoints: cumulative,
+      wonMonth,
+    };
+  });
+
+  return {
+    standing,
+    monthlyEvolution,
+    breakdownByType,
+    totalRunningKm: Math.round(totalRunningKm * 10) / 10,
+    totalCyclingKm: Math.round(totalCyclingKm * 10) / 10,
+    longestRunKm: Math.round(longestRunKm * 10) / 10,
+    longestRideKm: Math.round(longestRideKm * 10) / 10,
+    challengesCompleted,
+    challengesFailed,
+    monthlyBonusWins: playerBonuses,
+    recentActivities: playerActivities.slice(0, 12),
+  };
+}
