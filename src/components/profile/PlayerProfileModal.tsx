@@ -1,11 +1,14 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bike,
   Camera,
   CheckCircle2,
   Footprints,
+  ImagePlus,
   KeyRound,
   Loader2,
+  Save,
+  Shield,
   Target,
   Trash2,
   TrendingDown,
@@ -20,7 +23,7 @@ import {
   formatDisplayDate,
   isDecemberAllowedForSeason,
 } from '../../engine/scoring';
-import { compressAvatarImage } from '../../services/driveStorage';
+import { compressAvatarImage, compressBannerImage } from '../../services/driveStorage';
 import type { ActivityType } from '../../types/odisea';
 import { hashPin, verifyPin } from '../../utils/pin';
 import { PlayerAvatar } from '../common/PlayerAvatar';
@@ -37,8 +40,15 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
   playerId,
   onClose,
 }) => {
-  const { state, currentPlayer, isAdminUnlocked, individualStandings, seasonProgress, updatePlayer } =
-    useOdisea();
+  const {
+    state,
+    currentPlayer,
+    isAdminUnlocked,
+    individualStandings,
+    seasonProgress,
+    updatePlayer,
+    updateTeam,
+  } = useOdisea();
   const [selectedMonthIdx, setSelectedMonthIdx] = useState<number | null>(null);
   const [showPinForm, setShowPinForm] = useState(false);
   const [currentPinInput, setCurrentPinInput] = useState('');
@@ -49,6 +59,13 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
   const [savingPin, setSavingPin] = useState(false);
   const [savingAvatar, setSavingAvatar] = useState(false);
   const [avatarError, setAvatarError] = useState<string | null>(null);
+
+  // Estado de edición de Mi Clan (solo disponible para los integrantes del clan)
+  const [showClanEditor, setShowClanEditor] = useState(false);
+  const [clanNameInput, setClanNameInput] = useState('');
+  const [clanColorInput, setClanColorInput] = useState('#C9A45C');
+  const [savingClan, setSavingClan] = useState(false);
+  const [clanError, setClanError] = useState<string | null>(null);
 
   const stats = useMemo(() => {
     if (!playerId || !state) return null;
@@ -61,11 +78,73 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
     );
   }, [playerId, state, individualStandings]);
 
+  useEffect(() => {
+    if (stats?.standing.team) {
+      setClanNameInput(stats.standing.team.name);
+      setClanColorInput(stats.standing.team.color_accent);
+      setClanError(null);
+    }
+  }, [stats?.standing.team?.id, stats?.standing.team?.name, stats?.standing.team?.color_accent]);
+
   if (!playerId || !stats || !seasonProgress) return null;
 
   const { standing } = stats;
   const isOwnProfile = currentPlayer?.id === standing.player.id;
   const canEditAvatar = isOwnProfile || isAdminUnlocked;
+  const ownClan = isOwnProfile ? standing.team : null;
+
+  const handleSaveClanInfo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!ownClan) return;
+    const trimmed = clanNameInput.trim();
+    if (!trimmed) {
+      setClanError('El nombre del clan no puede estar vacío.');
+      return;
+    }
+    setClanError(null);
+    setSavingClan(true);
+    try {
+      await updateTeam({
+        ...ownClan,
+        name: trimmed,
+        color_accent: clanColorInput,
+      });
+    } finally {
+      setSavingClan(false);
+    }
+  };
+
+  const handleClanBannerChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file || !ownClan) return;
+    setClanError(null);
+    setSavingClan(true);
+    try {
+      const bannerDataUrl = await compressBannerImage(file);
+      await updateTeam({
+        ...ownClan,
+        banner_url: bannerDataUrl,
+      });
+    } catch (err) {
+      setClanError(err instanceof Error ? err.message : 'No se pudo subir el banner del clan.');
+    } finally {
+      setSavingClan(false);
+      event.target.value = '';
+    }
+  };
+
+  const handleRemoveClanBanner = async () => {
+    if (!ownClan) return;
+    setSavingClan(true);
+    try {
+      await updateTeam({
+        ...ownClan,
+        banner_url: null,
+      });
+    } finally {
+      setSavingClan(false);
+    }
+  };
   const maxMonthPts = Math.max(
     40,
     ...stats.monthlyEvolution.map((m) => m.activityPoints + m.bonusPoints)
@@ -255,6 +334,114 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
                 </div>
               </div>
               {avatarError && <p className="text-[11px] text-[#FCA5A5]">{avatarError}</p>}
+            </div>
+          )}
+
+          {/* Edición de Mi Clan (nombre, color y banner · exclusivo de sus integrantes) */}
+          {ownClan && (
+            <div className="odisea-card rounded-2xl p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#F4F4F2] min-w-0">
+                  <Shield className="w-4 h-4 shrink-0" style={{ color: ownClan.color_accent }} />
+                  <span className="truncate">Mi Clan · {ownClan.name}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowClanEditor((prev) => !prev);
+                    setClanError(null);
+                  }}
+                  className="px-3 py-1 rounded-lg bg-[#0E1014] border border-[#C9A45C]/45 text-[11px] font-semibold text-[#F5DFA0] hover:border-[#D4AF37] transition-colors shrink-0"
+                >
+                  {showClanEditor ? 'Cerrar' : 'Editar clan'}
+                </button>
+              </div>
+
+              {showClanEditor && (
+                <div className="space-y-3 pt-1 animate-fade-up">
+                  {/* Banner del Clan */}
+                  <div className="space-y-1.5">
+                    <span className="block text-[10px] uppercase tracking-wider text-[#9CA3AF]">
+                      Banner del Clan
+                    </span>
+                    {ownClan.banner_url ? (
+                      <div className="relative rounded-xl overflow-hidden border border-[#262B36]">
+                        <img
+                          src={ownClan.banner_url}
+                          alt={`Banner de ${ownClan.name}`}
+                          className="w-full h-24 object-cover"
+                        />
+                        <div className="absolute top-2 right-2 flex gap-1.5">
+                          <label className="px-2.5 py-1 rounded-lg bg-[#0E1014]/85 backdrop-blur-md border border-[#262B36] text-[10px] font-semibold text-[#F4F4F2] cursor-pointer hover:border-[#D4AF37]">
+                            Cambiar
+                            <input
+                              type="file"
+                              accept="image/*"
+                              onChange={(e) => void handleClanBannerChange(e)}
+                              disabled={savingClan}
+                              className="hidden"
+                            />
+                          </label>
+                          <button
+                            type="button"
+                            disabled={savingClan}
+                            onClick={() => void handleRemoveClanBanner()}
+                            aria-label="Quitar banner"
+                            className="p-1 rounded-lg bg-[#0E1014]/85 backdrop-blur-md border border-[#262B36] text-[#FCA5A5]"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <label className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-[#3A4152] hover:border-[#D4AF37] bg-[#0E1014]/75 py-4 px-3 cursor-pointer transition-colors text-xs text-[#9CA3AF] hover:text-[#F4F4F2]">
+                        {savingClan ? (
+                          <Loader2 className="w-4 h-4 animate-spin text-[#D4AF37]" />
+                        ) : (
+                          <ImagePlus className="w-4 h-4 text-[#C9A45C]" />
+                        )}
+                        <span>Subir foto de banner del clan</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => void handleClanBannerChange(e)}
+                          disabled={savingClan}
+                          className="hidden"
+                        />
+                      </label>
+                    )}
+                  </div>
+
+                  {/* Nombre y color del Clan */}
+                  <form onSubmit={handleSaveClanInfo} className="flex items-center gap-2">
+                    <input
+                      type="color"
+                      aria-label="Color del clan"
+                      value={clanColorInput}
+                      onChange={(e) => setClanColorInput(e.target.value)}
+                      className="w-9 h-9 rounded-lg bg-transparent border-0 cursor-pointer shrink-0"
+                    />
+                    <input
+                      type="text"
+                      maxLength={32}
+                      placeholder="Nombre del clan"
+                      value={clanNameInput}
+                      onChange={(e) => setClanNameInput(e.target.value)}
+                      className="flex-1 rounded-lg bg-[#0E1014] border border-[#262B36] focus:border-[#D4AF37] px-3 py-2 text-xs text-[#F4F4F2] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={savingClan}
+                      className="px-3 py-2 rounded-lg bg-[#D4AF37] hover:bg-[#E2BE4C] text-[#0E1014] text-xs font-bold inline-flex items-center gap-1 shrink-0"
+                    >
+                      <Save className="w-3.5 h-3.5" />
+                      Guardar
+                    </button>
+                  </form>
+
+                  {clanError && <p className="text-[11px] text-[#FCA5A5]">{clanError}</p>}
+                </div>
+              )}
             </div>
           )}
 

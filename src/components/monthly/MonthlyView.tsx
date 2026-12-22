@@ -1,10 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Award, CheckCircle2, Lock, RotateCcw, ShieldCheck } from 'lucide-react';
 import { useOdisea } from '../../context/OdiseaContext';
-import {
-  computeMonthlyStandings,
-  getSeasonMonths,
-} from '../../engine/scoring';
+import { computeMonthlyStandings, getSeasonMonths } from '../../engine/scoring';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { LaurelIcon } from '../icons/OdiseaIcons';
 
@@ -19,7 +16,7 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
     currentPlayer,
     seasonProgress,
     isAdminUnlocked,
-    awardMonthlyBonus,
+    awardMonthlyBonuses,
     revokeMonthlyBonus,
   } = useOdisea();
 
@@ -31,7 +28,7 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
     seasonProgress?.currentMonth ?? 10
   );
   const [closingModalOpen, setClosingModalOpen] = useState(false);
-  const [chosenWinnerId, setChosenWinnerId] = useState<string>('');
+  const [chosenWinnerIds, setChosenWinnerIds] = useState<string[]>([]);
 
   const monthlyStandings = useMemo(() => {
     if (!state) return [];
@@ -50,12 +47,15 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
   const seasonMonths = getSeasonMonths(state.season.year);
   const monthMeta =
     seasonMonths.find((m) => m.month === selectedMonth) ?? seasonMonths[seasonMonths.length - 1];
-  const existingBonus = state.monthly_bonuses.find(
+
+  // Soporta múltiples ganadores en caso de empate en el 1° puesto del mes
+  const existingMonthBonuses = state.monthly_bonuses.filter(
     (b) => b.year === state.season.year && b.month === selectedMonth
   );
-  const existingWinner = existingBonus
-    ? state.players.find((p) => p.id === existingBonus.player_id)
-    : null;
+  const existingWinners = existingMonthBonuses
+    .map((b) => state.players.find((p) => p.id === b.player_id))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p));
+  const isMonthClosed = existingMonthBonuses.length > 0;
 
   const topScore = monthlyStandings[0]?.monthlyPoints ?? 0;
   const tiedLeaders = monthlyStandings.filter(
@@ -63,7 +63,12 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
   );
   const hasTopTie = tiedLeaders.length > 1;
 
-  // Conteo total de coronas mensuales por jugador para el Salón de la Fama
+  const closedMonthsCount = new Set(
+    state.monthly_bonuses
+      .filter((b) => b.year === state.season.year)
+      .map((b) => b.month)
+  ).size;
+
   const crownRanking = state.players
     .map((p) => ({
       player: p,
@@ -75,14 +80,28 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
     .sort((a, b) => b.wins - a.wins);
 
   const openCloseMonthFlow = () => {
-    const defaultWinner = existingBonus?.player_id ?? monthlyStandings[0]?.player.id ?? '';
-    setChosenWinnerId(defaultWinner);
+    if (existingMonthBonuses.length > 0) {
+      setChosenWinnerIds(existingMonthBonuses.map((b) => b.player_id));
+    } else if (tiedLeaders.length > 0) {
+      // Pre-seleccionar automáticamente a TODOS los que empataron en el 1° puesto
+      setChosenWinnerIds(tiedLeaders.map((r) => r.player.id));
+    } else if (monthlyStandings[0]) {
+      setChosenWinnerIds([monthlyStandings[0].player.id]);
+    } else {
+      setChosenWinnerIds([]);
+    }
     setClosingModalOpen(true);
   };
 
+  const toggleWinnerSelection = (playerId: string) => {
+    setChosenWinnerIds((prev) =>
+      prev.includes(playerId) ? prev.filter((id) => id !== playerId) : [...prev, playerId]
+    );
+  };
+
   const handleConfirmAward = async () => {
-    if (!chosenWinnerId) return;
-    await awardMonthlyBonus(selectedMonth, chosenWinnerId);
+    if (chosenWinnerIds.length === 0) return;
+    await awardMonthlyBonuses(selectedMonth, chosenWinnerIds);
     setClosingModalOpen(false);
   };
 
@@ -127,25 +146,23 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
       </div>
 
       {/* Banner de estado del mes seleccionado */}
-      <section
-        className={`rounded-2xl p-4 ${
-          existingBonus ? 'odisea-card-gold' : 'odisea-card'
-        }`}
-      >
+      <section className={`rounded-2xl p-4 ${isMonthClosed ? 'odisea-card-gold' : 'odisea-card'}`}>
         <div className="flex items-start justify-between gap-3">
           <div>
             <span className="text-[10px] font-bold uppercase tracking-[0.16em] text-[#C9A45C]">
               {monthMeta.name} {state.season.year}
             </span>
-            {existingWinner ? (
+            {existingWinners.length > 0 ? (
               <div className="mt-1 flex items-center gap-2">
                 <LaurelIcon className="w-5 h-5 text-[#D4AF37] shrink-0" />
                 <div>
                   <p className="text-sm font-bold text-[#F4F4F2]">
-                    Ganador del mes: {existingWinner.name}
+                    {existingWinners.length > 1 ? 'Ganadores del mes: ' : 'Ganador del mes: '}
+                    {existingWinners.map((w) => w.nickname).join(', ')}
                   </p>
                   <p className="text-[11px] text-[#D4AF37]">
                     Bonus +10 pts acreditado en Individual y Clanes
+                    {existingWinners.length > 1 ? ' (empate en 1°)' : ''}
                   </p>
                 </div>
               </div>
@@ -154,18 +171,20 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
                 <p className="text-sm font-bold text-[#F4F4F2]">
                   {topScore > 0
                     ? hasTopTie
-                      ? `Empate en la punta (${topScore} pts)`
+                      ? `Empate en la punta: ${tiedLeaders
+                          .map((r) => r.player.nickname)
+                          .join(', ')} (${topScore} pts)`
                       : `Lidera ${monthlyStandings[0].player.nickname} con ${topScore} pts`
                     : 'Mes sin actividades cargadas todavía'}
                 </p>
                 <p className="text-[11px] text-[#9CA3AF] mt-0.5">
-                  Al cerrar el mes, el 1° suma +10 pts al acumulado anual sin afectar el mes siguiente.
+                  Al cerrar el mes, el 1° (o todos los empatados en 1°) suma +10 pts al acumulado anual.
                 </p>
               </div>
             )}
           </div>
 
-          {existingBonus ? (
+          {isMonthClosed ? (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#D4AF37]/20 border border-[#D4AF37]/50 text-[10px] font-bold text-[#F5DFA0] shrink-0">
               <CheckCircle2 className="w-3 h-3" />
               Cerrado
@@ -188,11 +207,11 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
                   className="px-3.5 py-2 rounded-xl bg-[#D4AF37] hover:bg-[#E2BE4C] text-[#0E1014] text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
                 >
                   <Award className="w-4 h-4" />
-                  {existingBonus
-                    ? 'Cambiar ganador del Bonus +10'
+                  {isMonthClosed
+                    ? 'Editar ganador(es) del Bonus +10'
                     : `Cerrar ${monthMeta.name} y otorgar Bonus +10`}
                 </button>
-                {existingBonus && (
+                {isMonthClosed && (
                   <button
                     type="button"
                     onClick={() => void revokeMonthlyBonus(selectedMonth)}
@@ -216,26 +235,47 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
           </div>
         )}
 
-        {/* Selector inline para elegir ganador (incluye soporte para empate mensual) */}
+        {/* Selector multi-ganador (si hay empate en el 1° puesto suma +10 pts a todos los primeros) */}
         {closingModalOpen && isAdminUnlocked && (
           <div className="mt-3.5 rounded-xl bg-[#0E1014] border border-[#C9A45C]/45 p-3.5 space-y-3 animate-fade-up">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-[#F5DFA0]">
-              <ShieldCheck className="w-4 h-4 text-[#D4AF37]" />
+              <ShieldCheck className="w-4 h-4 text-[#D4AF37] shrink-0" />
               {hasTopTie
-                ? 'Empate mensual detectado · elegí al ganador del Bonus +10'
-                : `Confirmar ganador de ${monthMeta.name} (+10 pts)`}
+                ? `Empate en el 1° puesto · todos los primeros suman +10 pts`
+                : `Confirmar ganador(es) de ${monthMeta.name} (+10 pts)`}
             </div>
-            <select
-              value={chosenWinnerId}
-              onChange={(e) => setChosenWinnerId(e.target.value)}
-              className="w-full rounded-lg bg-[#171A21] border border-[#262B36] px-3 py-2 text-xs text-[#F4F4F2] focus:outline-none focus:border-[#D4AF37]"
-            >
-              {monthlyStandings.map((row) => (
-                <option key={row.player.id} value={row.player.id}>
-                  {row.rank}° — {row.player.name} ({row.monthlyPoints} pts en {monthMeta.short})
-                </option>
-              ))}
-            </select>
+
+            <div className="max-h-48 overflow-y-auto space-y-1.5">
+              {monthlyStandings.map((row) => {
+                const checked = chosenWinnerIds.includes(row.player.id);
+                return (
+                  <label
+                    key={row.player.id}
+                    className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border cursor-pointer text-xs transition-colors ${
+                      checked
+                        ? 'bg-[#D4AF37]/14 border-[#D4AF37]/60 text-[#F5DFA0]'
+                        : 'bg-[#171A21] border-[#262B36] text-[#D1D5DB]'
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => toggleWinnerSelection(row.player.id)}
+                        className="accent-[#D4AF37]"
+                      />
+                      <span className="font-semibold truncate">
+                        {row.rank}° — {row.player.nickname}
+                      </span>
+                    </span>
+                    <span className="tabular-nums text-[11px] text-[#9CA3AF] shrink-0">
+                      {row.monthlyPoints} pts
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+
             <div className="flex justify-end gap-2">
               <button
                 type="button"
@@ -246,10 +286,13 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
               </button>
               <button
                 type="button"
+                disabled={chosenWinnerIds.length === 0}
                 onClick={() => void handleConfirmAward()}
-                className="px-3.5 py-1.5 rounded-lg bg-[#D4AF37] text-[#0E1014] text-xs font-bold"
+                className="px-3.5 py-1.5 rounded-lg bg-[#D4AF37] disabled:opacity-50 text-[#0E1014] text-xs font-bold"
               >
-                Otorgar +10 pts
+                {chosenWinnerIds.length > 1
+                  ? `Otorgar +10 pts a los ${chosenWinnerIds.length}`
+                  : 'Otorgar +10 pts'}
               </button>
             </div>
           </div>
@@ -341,11 +384,10 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
             </h2>
           </div>
           <span className="text-[11px] text-[#C9A45C] font-semibold tabular-nums">
-            {state.monthly_bonuses.filter((b) => b.year === state.season.year).length} / {seasonMonths.length} cerrados
+            {closedMonthsCount} / {seasonMonths.length} cerrados
           </span>
         </div>
 
-        {/* Resumen de coronas por jugador */}
         {crownRanking.length > 0 && (
           <div className="flex flex-wrap gap-1.5">
             {crownRanking.map(({ player, wins }) => (
@@ -366,12 +408,12 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
 
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {seasonMonths.map((m) => {
-            const bonus = state.monthly_bonuses.find(
+            const bonuses = state.monthly_bonuses.filter(
               (b) => b.year === state.season.year && b.month === m.month
             );
-            const winner = bonus
-              ? state.players.find((p) => p.id === bonus.player_id)
-              : null;
+            const winners = bonuses
+              .map((b) => state.players.find((p) => p.id === b.player_id))
+              .filter((p): p is NonNullable<typeof p> => Boolean(p));
 
             return (
               <button
@@ -379,7 +421,7 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
                 type="button"
                 onClick={() => setSelectedMonth(m.month)}
                 className={`rounded-xl p-2.5 text-left border transition-colors ${
-                  bonus
+                  winners.length > 0
                     ? 'bg-[#D4AF37]/8 border-[#C9A45C]/35 hover:border-[#D4AF37]'
                     : 'bg-[#0E1014]/65 border-[#262B36] hover:border-[#3A4152]'
                 }`}
@@ -388,12 +430,16 @@ export const MonthlyView: React.FC<MonthlyViewProps> = ({ onSelectPlayer, onGoTo
                   <span className="text-[10px] font-bold uppercase tracking-wider text-[#9CA3AF]">
                     {m.name}
                   </span>
-                  {bonus && <LaurelIcon className="w-3.5 h-3.5 text-[#D4AF37]" />}
+                  {winners.length > 0 && <LaurelIcon className="w-3.5 h-3.5 text-[#D4AF37]" />}
                 </div>
-                {winner ? (
+                {winners.length > 0 ? (
                   <div className="mt-1">
-                    <p className="text-xs font-bold text-[#F4F4F2] truncate">{winner.nickname}</p>
-                    <p className="text-[10px] font-semibold text-[#D4AF37] tabular-nums">+10 pts</p>
+                    <p className="text-xs font-bold text-[#F4F4F2] truncate">
+                      {winners.map((w) => w.nickname).join(', ')}
+                    </p>
+                    <p className="text-[10px] font-semibold text-[#D4AF37] tabular-nums">
+                      +10 pts{winners.length > 1 ? ' c/u' : ''}
+                    </p>
                   </div>
                 ) : (
                   <p className="mt-1.5 text-[11px] text-[#9CA3AF]/60 italic">Pendiente</p>

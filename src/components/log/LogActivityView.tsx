@@ -41,14 +41,15 @@ const USER_ACTIVITY_ORDER: ActivityType[] = ['gym', 'entreno', 'correr', 'bici']
 
 const RUN_SHORTCUTS = [
   { km: 6, label: '6k', pts: '+5' },
-  { km: 8, label: '8k', pts: '+6' },
-  { km: 10, label: '10k', pts: '+7' },
-  { km: 15, label: '15k+', pts: '+20' },
+  { km: 8, label: '8k', pts: '+5' },
+  { km: 10, label: '10k', pts: '+5' },
+  { km: 15, label: '15k', pts: '+5' },
 ];
 
 const BIKE_SHORTCUTS = [
   { km: 14, label: '14k', pts: '+5' },
-  { km: 20, label: '20k+', pts: '+6' },
+  { km: 20, label: '20k', pts: '+5' },
+  { km: 30, label: '30k', pts: '+5' },
 ];
 
 export const LogActivityView: React.FC<LogActivityViewProps> = ({
@@ -367,11 +368,7 @@ export const LogActivityView: React.FC<LogActivityViewProps> = ({
                         selected ? 'text-[#D4AF37]' : 'text-[#9CA3AF]'
                       }`}
                     >
-                      {actType === 'gym' || actType === 'entreno'
-                        ? '+5 pts'
-                        : actType === 'correr'
-                          ? '5–20 pts'
-                          : '5–6 pts'}
+                      +5 pts
                     </span>
                   </div>
                   <div className="mt-2.5">

@@ -5,13 +5,16 @@
 
 CREATE EXTENSION IF NOT EXISTS "pgcrypto";
 
--- 1. Equipos (4 parejas para el Torneo de Constructores)
+-- 1. Clanes (5 parejas para el Torneo de Clanes + banner personalizable por sus integrantes)
 CREATE TABLE IF NOT EXISTS public.teams (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   color_accent TEXT NOT NULL DEFAULT '#C9A45C',
+  banner_url TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.teams ADD COLUMN IF NOT EXISTS banner_url TEXT;
 
 -- 2. Jugadores (9 participantes en General; 8 en Constructores, Ranieri con team_id NULL)
 CREATE TABLE IF NOT EXISTS public.players (
@@ -60,7 +63,7 @@ ALTER TABLE public.activities ADD CONSTRAINT activities_date_check CHECK (
 CREATE INDEX IF NOT EXISTS idx_activities_player_date ON public.activities (player_id, date DESC);
 CREATE INDEX IF NOT EXISTS idx_activities_date ON public.activities (date DESC);
 
--- 4. Bonos Mensuales (+10 pts al 1° de cada mes; Ene–Dic en prueba 2026, Ene–Nov desde 2027)
+-- 4. Bonos Mensuales (+10 pts al 1° de cada mes; permite varios ganadores si hay empate en el 1° puesto)
 CREATE TABLE IF NOT EXISTS public.monthly_bonuses (
   id TEXT PRIMARY KEY,
   month INTEGER NOT NULL,
@@ -68,12 +71,23 @@ CREATE TABLE IF NOT EXISTS public.monthly_bonuses (
   player_id TEXT NOT NULL REFERENCES public.players(id) ON DELETE CASCADE,
   points INTEGER NOT NULL DEFAULT 10 CHECK (points = 10),
   awarded_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (month, year),
+  CONSTRAINT monthly_bonuses_month_year_player_key UNIQUE (month, year, player_id),
   CONSTRAINT monthly_bonuses_month_check CHECK (
     month BETWEEN 1 AND 11
     OR (year = 2026 AND month = 12)
   )
 );
+
+-- Migrar unicidad si la tabla venía con UNIQUE (month, year) de 1 solo ganador
+ALTER TABLE public.monthly_bonuses DROP CONSTRAINT IF EXISTS monthly_bonuses_month_year_key;
+DO $$
+BEGIN
+  BEGIN
+    ALTER TABLE public.monthly_bonuses
+      ADD CONSTRAINT monthly_bonuses_month_year_player_key UNIQUE (month, year, player_id);
+  EXCEPTION WHEN duplicate_object THEN NULL;
+  END;
+END $$;
 
 ALTER TABLE public.monthly_bonuses DROP CONSTRAINT IF EXISTS monthly_bonuses_month_check;
 ALTER TABLE public.monthly_bonuses ADD CONSTRAINT monthly_bonuses_month_check CHECK (
@@ -172,34 +186,42 @@ CREATE POLICY "Public read activity_reactions" ON public.activity_reactions FOR 
 CREATE POLICY "Public write activity_reactions" ON public.activity_reactions FOR ALL USING (true) WITH CHECK (true);
 
 -- ============================================================================
--- 7. Datos iniciales obligatorios (4 equipos, 9 jugadores y config limpia)
---    Arranca en 0 puntos reales; luego podés editar nombres, parejas y PINs
---    directamente desde Reglas -> Panel Admin (PIN inicial Admin: 0000).
+-- 8. Datos iniciales obligatorios (5 clanes, 11 jugadores y config limpia)
+--    Parejas oficiales:
+--      1) Bruno - Dalessio  | 2) Tolosa - Nahmias | 3) Arre - Quinte
+--      4) Lentz - Greppi    | 5) Juan - Fede      | Solo Individual: Ranieri
 -- ============================================================================
 
-INSERT INTO public.teams (id, name, color_accent) VALUES
-  ('team-espartanos', 'Espartanos FC', '#C9A45C'),
-  ('team-titanes', 'Titanes del Egeo', '#3B82F6'),
-  ('team-poseidon', 'Hijos de Poseidón', '#10B981'),
-  ('team-atenas', 'Guardia de Atenas', '#A855F7')
+INSERT INTO public.teams (id, name, color_accent, banner_url) VALUES
+  ('team-espartanos', 'Espartanos FC', '#C9A45C', NULL),
+  ('team-poseidon', 'Hijos de Poseidón', '#10B981', NULL),
+  ('team-titanes', 'Titanes del Egeo', '#3B82F6', NULL),
+  ('team-atenas', 'Guardia de Atenas', '#A855F7', NULL),
+  ('team-olimpo', 'Legión del Olimpo', '#F97316', NULL)
 ON CONFLICT (id) DO NOTHING;
 
 -- PIN inicial de todos los jugadores: 1234 (hash: pin_17c7d92495e3db)
--- 9 jugadores en la General; 8 en grupos (Ranieri tiene team_id NULL)
 INSERT INTO public.players (id, name, nickname, initials, pin_hash, team_id, avatar_url, drive_folder_id, is_admin) VALUES
   ('p-mateo', 'Bruno', 'Bruno', 'BR', 'pin_17c7d92495e3db', 'team-espartanos', NULL, '1B8FN0t2kZJupGp1OXDIdokVYy73ObIus', TRUE),
-  ('p-lucas', 'Fede', 'Fede', 'FE', 'pin_17c7d92495e3db', 'team-espartanos', NULL, '1nzKzZAfV-qXiPFKZn0_BYSeNY-7GaB1h', FALSE),
-  ('p-santi', 'Juan', 'Juan', 'JU', 'pin_17c7d92495e3db', 'team-titanes', NULL, '1GlGVuuFk71oqznSiKVfgjwFWvlBMeHf4', FALSE),
-  ('p-facu', 'Arre', 'Arre', 'AR', 'pin_17c7d92495e3db', 'team-titanes', NULL, '1PgOpa-iq2yCzg1UuYQD5QYRFI5Nur9J-', FALSE),
-  ('p-nico', 'Greppi', 'Greppi', 'GR', 'pin_17c7d92495e3db', 'team-poseidon', NULL, '1pabmzUBgiFAAUeg3Z2FkLG9PXYLsfUBs', FALSE),
+  ('p-tincho', 'Dalessio', 'Dalessio', 'DA', 'pin_17c7d92495e3db', 'team-espartanos', NULL, '1-WtmcmKU7xuRq34_d5JTVkyvUbK0D1V-', FALSE),
+  ('p-tolosa', 'Tolosa', 'Tolosa', 'TO', 'pin_17c7d92495e3db', 'team-poseidon', NULL, '10VNVEiaVhz50SHvHRKJcuZPPcvC51mH1', FALSE),
   ('p-tomi', 'Nahmias', 'Nahmias', 'NA', 'pin_17c7d92495e3db', 'team-poseidon', NULL, '1pNsrmakiWCarcsuEXkV9NB5NcSUHLmp2', FALSE),
-  ('p-tincho', 'Dalessio', 'Dalessio', 'DA', 'pin_17c7d92495e3db', 'team-atenas', NULL, '1-WtmcmKU7xuRq34_d5JTVkyvUbK0D1V-', FALSE),
-  ('p-tolosa', 'Tolosa', 'Tolosa', 'TO', 'pin_17c7d92495e3db', 'team-atenas', NULL, '10VNVEiaVhz50SHvHRKJcuZPPcvC51mH1', FALSE),
+  ('p-facu', 'Arre', 'Arre', 'AR', 'pin_17c7d92495e3db', 'team-titanes', NULL, '1PgOpa-iq2yCzg1UuYQD5QYRFI5Nur9J-', FALSE),
+  ('p-quinte', 'Quinte', 'Quinte', 'QU', 'pin_17c7d92495e3db', 'team-titanes', NULL, NULL, FALSE),
+  ('p-lentz', 'Lentz', 'Lentz', 'LE', 'pin_17c7d92495e3db', 'team-atenas', NULL, NULL, FALSE),
+  ('p-nico', 'Greppi', 'Greppi', 'GR', 'pin_17c7d92495e3db', 'team-atenas', NULL, '1pabmzUBgiFAAUeg3Z2FkLG9PXYLsfUBs', FALSE),
+  ('p-santi', 'Juan', 'Juan', 'JU', 'pin_17c7d92495e3db', 'team-olimpo', NULL, '1GlGVuuFk71oqznSiKVfgjwFWvlBMeHf4', FALSE),
+  ('p-lucas', 'Fede', 'Fede', 'FE', 'pin_17c7d92495e3db', 'team-olimpo', NULL, '1nzKzZAfV-qXiPFKZn0_BYSeNY-7GaB1h', FALSE),
   ('p-juli', 'Ranieri', 'Ranieri', 'RA', 'pin_17c7d92495e3db', NULL, NULL, '1NPFb8fLjkgebsEBsaZQ0CMiTtcclHkCy', FALSE)
 ON CONFLICT (id) DO NOTHING;
 
--- Si Ranieri ya existía con equipo de una ejecución previa, dejarlo solo en General
-UPDATE public.players SET team_id = NULL WHERE id = 'p-juli';
+-- Alinear las 5 parejas oficiales si los jugadores ya existían de antes
+UPDATE public.players SET team_id = 'team-espartanos' WHERE id IN ('p-mateo', 'p-tincho');
+UPDATE public.players SET team_id = 'team-poseidon'   WHERE id IN ('p-tolosa', 'p-tomi');
+UPDATE public.players SET team_id = 'team-titanes'    WHERE id IN ('p-facu', 'p-quinte');
+UPDATE public.players SET team_id = 'team-atenas'     WHERE id IN ('p-lentz', 'p-nico');
+UPDATE public.players SET team_id = 'team-olimpo'     WHERE id IN ('p-santi', 'p-lucas');
+UPDATE public.players SET team_id = NULL              WHERE id = 'p-juli';
 
 -- PIN inicial de Administrador: 0000 (hash: pin_0f22e05ca86e52)
 INSERT INTO public.season_config (id, year, reference_date, admin_pin_hash, drive_root_folder_id, drive_upload_url) VALUES

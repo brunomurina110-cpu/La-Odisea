@@ -79,6 +79,59 @@ export function compressAvatarImage(file: File, size = 256, quality = 0.8): Prom
   });
 }
 
+/**
+ * Recorta y comprime un banner horizontal de Clan (900x320 JPEG ligero)
+ * para guardarlo en teams.banner_url y mostrarlo en Clanes y Perfil del Clan.
+ */
+export function compressBannerImage(
+  file: File,
+  targetW = 900,
+  targetH = 320,
+  quality = 0.8
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('No se pudo leer la imagen del banner.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('El archivo no es una imagen válida.'));
+      img.onload = () => {
+        const targetRatio = targetW / targetH;
+        const imgRatio = img.width / img.height;
+        let sx = 0;
+        let sy = 0;
+        let sw = img.width;
+        let sh = img.height;
+
+        if (imgRatio > targetRatio) {
+          sw = Math.round(img.height * targetRatio);
+          sx = Math.round((img.width - sw) / 2);
+        } else {
+          sh = Math.round(img.width / targetRatio);
+          sy = Math.round((img.height - sh) / 2);
+        }
+
+        const canvas = document.createElement('canvas');
+        canvas.width = targetW;
+        canvas.height = targetH;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('No se pudo procesar el banner.'));
+          return;
+        }
+        ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      if (typeof reader.result === 'string') {
+        img.src = reader.result;
+      } else {
+        reject(new Error('Formato de lectura no soportado.'));
+      }
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export function resolveDriveUploadEndpoint(configUrl?: string | null): string | null {
   const fromConfig = configUrl?.trim();
   if (fromConfig) return fromConfig;

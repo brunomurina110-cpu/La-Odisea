@@ -12,8 +12,8 @@ import type {
   Team,
 } from '../types/odisea';
 
-// v4 incluye los 9 jugadores en General (8 en Constructores, Ranieri solo Individual)
-const STORAGE_KEY = 'la_odisea_state_v4';
+// v5 incluye 11 jugadores, 5 clanes definidos, banners de clan y empates mensuales multi-ganador
+const STORAGE_KEY = 'la_odisea_state_v5';
 
 export type PersistenceBackend = 'local' | 'supabase';
 
@@ -25,7 +25,7 @@ export interface OdiseaRepository {
   deleteActivity(activityId: string): Promise<void>;
   addReaction(reaction: ActivityReaction): Promise<ActivityReaction>;
   removeReaction(reactionId: string): Promise<void>;
-  upsertMonthlyBonus(bonus: MonthlyBonus): Promise<MonthlyBonus>;
+  replaceMonthlyBonuses(month: number, year: number, bonuses: MonthlyBonus[]): Promise<MonthlyBonus[]>;
   deleteMonthlyBonus(month: number, year: number): Promise<void>;
   updatePlayer(player: Player): Promise<Player>;
   updateTeam(team: Team): Promise<Team>;
@@ -44,6 +44,10 @@ function hydrateStateDefaults(parsed: OdiseaState): OdiseaState {
   const fallback = createSeedState();
   return {
     ...parsed,
+    teams: parsed.teams.map((t) => ({
+      ...t,
+      banner_url: t.banner_url ?? null,
+    })),
     reactions: Array.isArray(parsed.reactions) ? parsed.reactions : [],
     players: parsed.players.map((p) => ({
       ...p,
@@ -130,14 +134,18 @@ class LocalStorageRepository implements OdiseaRepository {
     this.writeRaw(state);
   }
 
-  async upsertMonthlyBonus(bonus: MonthlyBonus): Promise<MonthlyBonus> {
+  async replaceMonthlyBonuses(
+    month: number,
+    year: number,
+    bonuses: MonthlyBonus[]
+  ): Promise<MonthlyBonus[]> {
     const state = this.readRaw();
     const filtered = state.monthly_bonuses.filter(
-      (b) => !(b.month === bonus.month && b.year === bonus.year)
+      (b) => !(b.month === month && b.year === year)
     );
-    state.monthly_bonuses = [...filtered, bonus].sort((a, b) => a.month - b.month);
+    state.monthly_bonuses = [...filtered, ...bonuses].sort((a, b) => a.month - b.month);
     this.writeRaw(state);
-    return bonus;
+    return bonuses;
   }
 
   async deleteMonthlyBonus(month: number, year: number): Promise<void> {
@@ -277,12 +285,23 @@ class SupabaseRepository implements OdiseaRepository {
     if (error) throw error;
   }
 
-  async upsertMonthlyBonus(bonus: MonthlyBonus): Promise<MonthlyBonus> {
-    const { error } = await this.client
+  async replaceMonthlyBonuses(
+    month: number,
+    year: number,
+    bonuses: MonthlyBonus[]
+  ): Promise<MonthlyBonus[]> {
+    const { error: delErr } = await this.client
       .from('monthly_bonuses')
-      .upsert(bonus, { onConflict: 'month,year' });
-    if (error) throw error;
-    return bonus;
+      .delete()
+      .eq('month', month)
+      .eq('year', year);
+    if (delErr) throw delErr;
+
+    if (bonuses.length > 0) {
+      const { error: insErr } = await this.client.from('monthly_bonuses').insert(bonuses);
+      if (insErr) throw insErr;
+    }
+    return bonuses;
   }
 
   async deleteMonthlyBonus(month: number, year: number): Promise<void> {

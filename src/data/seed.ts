@@ -18,15 +18,24 @@ export const DEFAULT_PLAYER_PIN = '1234';
 export const DEFAULT_ADMIN_PIN = '0000';
 
 const SEED_TEAMS: Team[] = [
-  { id: 'team-espartanos', name: 'Espartanos FC', color_accent: '#C9A45C' },
-  { id: 'team-titanes', name: 'Titanes del Egeo', color_accent: '#3B82F6' },
-  { id: 'team-poseidon', name: 'Hijos de Poseidón', color_accent: '#10B981' },
-  { id: 'team-atenas', name: 'Guardia de Atenas', color_accent: '#A855F7' },
+  { id: 'team-espartanos', name: 'Espartanos FC', color_accent: '#C9A45C', banner_url: null },
+  { id: 'team-poseidon', name: 'Hijos de Poseidón', color_accent: '#10B981', banner_url: null },
+  { id: 'team-titanes', name: 'Titanes del Egeo', color_accent: '#3B82F6', banner_url: null },
+  { id: 'team-atenas', name: 'Guardia de Atenas', color_accent: '#A855F7', banner_url: null },
+  { id: 'team-olimpo', name: 'Legión del Olimpo', color_accent: '#F97316', banner_url: null },
 ];
 
 const folderId = (name: string): string | null =>
   KNOWN_DRIVE_SUBFOLDERS.find((f) => f.name.toLowerCase() === name.toLowerCase())?.id ?? null;
 
+/**
+ * 11 participantes en la General; 10 en 5 Clanes (Ranieri solo Individual):
+ * 1) Bruno - Dalessio
+ * 2) Tolosa - Nahmias
+ * 3) Arre - Quinte
+ * 4) Lentz - Greppi
+ * 5) Juan - Fede
+ */
 const SEED_PLAYERS: Player[] = [
   {
     id: 'p-mateo',
@@ -40,48 +49,26 @@ const SEED_PLAYERS: Player[] = [
     drive_folder_id: folderId('Bruno'),
   },
   {
-    id: 'p-lucas',
-    name: 'Fede',
-    nickname: 'Fede',
-    initials: 'FE',
+    id: 'p-tincho',
+    name: 'Dalessio',
+    nickname: 'Dalessio',
+    initials: 'DA',
     pin_hash: hashPin(DEFAULT_PLAYER_PIN),
     team_id: 'team-espartanos',
     avatar_url: null,
     is_admin: false,
-    drive_folder_id: folderId('Fede'),
+    drive_folder_id: folderId('Dalessio'),
   },
   {
-    id: 'p-santi',
-    name: 'Juan',
-    nickname: 'Juan',
-    initials: 'JU',
-    pin_hash: hashPin(DEFAULT_PLAYER_PIN),
-    team_id: 'team-titanes',
-    avatar_url: null,
-    is_admin: false,
-    drive_folder_id: folderId('Juan'),
-  },
-  {
-    id: 'p-facu',
-    name: 'Arre',
-    nickname: 'Arre',
-    initials: 'AR',
-    pin_hash: hashPin(DEFAULT_PLAYER_PIN),
-    team_id: 'team-titanes',
-    avatar_url: null,
-    is_admin: false,
-    drive_folder_id: folderId('Arre'),
-  },
-  {
-    id: 'p-nico',
-    name: 'Greppi',
-    nickname: 'Greppi',
-    initials: 'GR',
+    id: 'p-tolosa',
+    name: 'Tolosa',
+    nickname: 'Tolosa',
+    initials: 'TO',
     pin_hash: hashPin(DEFAULT_PLAYER_PIN),
     team_id: 'team-poseidon',
     avatar_url: null,
     is_admin: false,
-    drive_folder_id: folderId('Greppi'),
+    drive_folder_id: folderId('Tolosa'),
   },
   {
     id: 'p-tomi',
@@ -95,26 +82,70 @@ const SEED_PLAYERS: Player[] = [
     drive_folder_id: folderId('Nahmias'),
   },
   {
-    id: 'p-tincho',
-    name: 'Dalessio',
-    nickname: 'Dalessio',
-    initials: 'DA',
+    id: 'p-facu',
+    name: 'Arre',
+    nickname: 'Arre',
+    initials: 'AR',
     pin_hash: hashPin(DEFAULT_PLAYER_PIN),
-    team_id: 'team-atenas',
+    team_id: 'team-titanes',
     avatar_url: null,
     is_admin: false,
-    drive_folder_id: folderId('Dalessio'),
+    drive_folder_id: folderId('Arre'),
   },
   {
-    id: 'p-tolosa',
-    name: 'Tolosa',
-    nickname: 'Tolosa',
-    initials: 'TO',
+    id: 'p-quinte',
+    name: 'Quinte',
+    nickname: 'Quinte',
+    initials: 'QU',
+    pin_hash: hashPin(DEFAULT_PLAYER_PIN),
+    team_id: 'team-titanes',
+    avatar_url: null,
+    is_admin: false,
+    drive_folder_id: null,
+  },
+  {
+    id: 'p-lentz',
+    name: 'Lentz',
+    nickname: 'Lentz',
+    initials: 'LE',
     pin_hash: hashPin(DEFAULT_PLAYER_PIN),
     team_id: 'team-atenas',
     avatar_url: null,
     is_admin: false,
-    drive_folder_id: folderId('Tolosa'),
+    drive_folder_id: null,
+  },
+  {
+    id: 'p-nico',
+    name: 'Greppi',
+    nickname: 'Greppi',
+    initials: 'GR',
+    pin_hash: hashPin(DEFAULT_PLAYER_PIN),
+    team_id: 'team-atenas',
+    avatar_url: null,
+    is_admin: false,
+    drive_folder_id: folderId('Greppi'),
+  },
+  {
+    id: 'p-santi',
+    name: 'Juan',
+    nickname: 'Juan',
+    initials: 'JU',
+    pin_hash: hashPin(DEFAULT_PLAYER_PIN),
+    team_id: 'team-olimpo',
+    avatar_url: null,
+    is_admin: false,
+    drive_folder_id: folderId('Juan'),
+  },
+  {
+    id: 'p-lucas',
+    name: 'Fede',
+    nickname: 'Fede',
+    initials: 'FE',
+    pin_hash: hashPin(DEFAULT_PLAYER_PIN),
+    team_id: 'team-olimpo',
+    avatar_url: null,
+    is_admin: false,
+    drive_folder_id: folderId('Fede'),
   },
   {
     id: 'p-juli',
@@ -350,6 +381,26 @@ function buildSeedActivitiesAndBonuses(): {
       failedChallenges: [],
       monthlyBoosts: {},
     },
+    'p-lentz': {
+      gymPerMonth: 4,
+      entrenoPerMonth: 3,
+      runsPerMonth: 2,
+      longRunMonths: [],
+      bikesPerMonth: 1,
+      completedChallenges: [],
+      failedChallenges: [],
+      monthlyBoosts: {},
+    },
+    'p-quinte': {
+      gymPerMonth: 5,
+      entrenoPerMonth: 2,
+      runsPerMonth: 2,
+      longRunMonths: [],
+      bikesPerMonth: 1,
+      completedChallenges: [],
+      failedChallenges: [],
+      monthlyBoosts: {},
+    },
     'p-juli': {
       gymPerMonth: 3,
       entrenoPerMonth: 2,
@@ -522,7 +573,7 @@ function buildSeedActivitiesAndBonuses(): {
     pushAct(item.playerId, 10, item.day, item.bp);
   }
 
-  // Ganadores mensuales reales Ene–Sep (+10 pts cada uno)
+  // Ganadores mensuales reales Ene–Sep (+10 pts a TODOS los primeros si empatan)
   const monthly_bonuses: MonthlyBonus[] = [];
   for (let month = 1; month <= 9; month++) {
     const totals = new Map<string, number>();
@@ -533,25 +584,25 @@ function buildSeedActivitiesAndBonuses(): {
         totals.set(act.player_id, (totals.get(act.player_id) ?? 0) + act.points);
       }
     }
-    let winnerId = SEED_PLAYERS[0].id;
     let bestPts = -Infinity;
+    for (const pts of totals.values()) {
+      if (pts > bestPts) bestPts = pts;
+    }
     for (const [pid, pts] of totals.entries()) {
-      if (pts > bestPts) {
-        bestPts = pts;
-        winnerId = pid;
+      if (pts === bestPts && bestPts > 0) {
+        monthly_bonuses.push({
+          id: `bonus-${DEMO_SEASON_YEAR}-${pad2(month)}-${pid}`,
+          month,
+          year: DEMO_SEASON_YEAR,
+          player_id: pid,
+          points: 10,
+          awarded_at: `${DEMO_SEASON_YEAR}-${pad2(month)}-28T23:59:00.000Z`,
+        });
       }
     }
-    monthly_bonuses.push({
-      id: `bonus-${DEMO_SEASON_YEAR}-${pad2(month)}`,
-      month,
-      year: DEMO_SEASON_YEAR,
-      player_id: winnerId,
-      points: 10,
-      awarded_at: `${DEMO_SEASON_YEAR}-${pad2(month)}-28T23:59:00.000Z`,
-    });
   }
 
-  // Ajuste para garantizar un empate exacto visible (Fede vs Greppi) -> 🥊 Duelo de desempate
+  // Ajuste limpio para garantizar al menos un empate visible (Fede vs Greppi) con regla de 5 pts
   const totalOf = (pid: string): number => {
     const actSum = activities
       .filter((a) => a.player_id === pid)
@@ -567,36 +618,10 @@ function buildSeedActivitiesAndBonuses(): {
     const trailingId = diff > 0 ? 'p-nico' : 'p-lucas';
     let remaining = Math.abs(diff);
     let adjustDay = 1;
-
     while (remaining >= 5) {
-      if (remaining >= 7 && remaining !== 10 && remaining !== 11 && remaining !== 12) {
-        pushAct(trailingId, 10, adjustDay, { type: 'correr', distance_km: 10.2, notes: '' });
-        remaining -= 7;
-      } else if (remaining >= 6 && remaining % 5 !== 0) {
-        pushAct(trailingId, 10, adjustDay, { type: 'bici', distance_km: 20.5, notes: '' });
-        remaining -= 6;
-      } else {
-        pushAct(trailingId, 10, adjustDay, { type: 'gym', notes: '' });
-        remaining -= 5;
-      }
+      pushAct(trailingId, 10, adjustDay, { type: 'gym', notes: '' });
+      remaining -= 5;
       adjustDay = Math.min(18, adjustDay + 1);
-    }
-
-    if (remaining > 0) {
-      for (const act of activities) {
-        if (remaining <= 0) break;
-        if (act.player_id === trailingId && act.type === 'correr' && act.points === 5) {
-          if (remaining >= 2) {
-            act.distance_km = 10.4;
-            act.points = 7;
-            remaining -= 2;
-          } else {
-            act.distance_km = 8.3;
-            act.points = 6;
-            remaining -= 1;
-          }
-        }
-      }
     }
   }
 

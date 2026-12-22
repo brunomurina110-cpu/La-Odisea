@@ -9,12 +9,10 @@ import {
   Loader2,
   Lock,
   RotateCcw,
-  Save,
   ScrollText,
   ShieldCheck,
   Swords,
   Unlock,
-  Users,
   XCircle,
 } from 'lucide-react';
 import {
@@ -112,7 +110,6 @@ export const RulesAdminView: React.FC<RulesAdminViewProps> = ({
     lockAdmin,
     addActivity,
     updatePlayer,
-    updateTeam,
     updateSeasonConfig,
     resetToDemo,
   } = useOdisea();
@@ -243,7 +240,6 @@ export const RulesAdminView: React.FC<RulesAdminViewProps> = ({
             });
           }}
           onSavePlayer={updatePlayer}
-          onSaveTeam={updateTeam}
           onSaveSeason={updateSeasonConfig}
           onResetDemo={resetToDemo}
           onGoToMonthly={onGoToMonthly}
@@ -260,8 +256,8 @@ export const RulesDocument: React.FC = () => (
       <p className="text-xs text-[#F4F4F2]/85 leading-relaxed">
         <strong>LA ODISEA</strong> se disputa durante <strong>11 meses exactos</strong>: del{' '}
         <strong>1 de enero al 30 de noviembre</strong>. Compiten{' '}
-        <strong>9 participantes en la Liga General</strong> y{' '}
-        <strong>8 participantes en Clanes</strong> (4 parejas de 2 integrantes).
+        <strong>11 participantes en la Liga General</strong> y{' '}
+        <strong>10 participantes en Clanes</strong> (5 parejas de 2 integrantes).
       </p>
     </section>
 
@@ -277,53 +273,19 @@ export const RulesDocument: React.FC = () => (
           <span className="font-semibold text-[#F4F4F2]">Entrenamiento</span>
           <span className="font-bold text-[#D4AF37] tabular-nums">5 pts / sesión</span>
         </div>
-        <div className="py-2.5 space-y-1">
-          <div className="flex items-center justify-between">
+        <div className="py-2 flex items-center justify-between">
+          <div>
             <span className="font-semibold text-[#F4F4F2]">Correr</span>
-            <span className="text-[10px] text-[#9CA3AF]">Mín. 6 km</span>
+            <p className="text-[11px] text-[#9CA3AF]">Mínimo 6 km para sumar puntos</p>
           </div>
-          <div className="grid grid-cols-2 gap-1.5 pt-1 text-[11px] tabular-nums">
-            <div className="rounded-lg bg-[#0E1014] px-2.5 py-1.5 flex justify-between">
-              <span className="text-[#9CA3AF]">&lt; 6 km</span>
-              <span className="text-[#FCA5A5]">0 pts</span>
-            </div>
-            <div className="rounded-lg bg-[#0E1014] px-2.5 py-1.5 flex justify-between">
-              <span className="text-[#9CA3AF]">6 – 7.99 km</span>
-              <span className="text-[#F4F4F2] font-semibold">5 pts</span>
-            </div>
-            <div className="rounded-lg bg-[#0E1014] px-2.5 py-1.5 flex justify-between">
-              <span className="text-[#9CA3AF]">8 – 9.99 km</span>
-              <span className="text-[#F4F4F2] font-semibold">6 pts</span>
-            </div>
-            <div className="rounded-lg bg-[#0E1014] px-2.5 py-1.5 flex justify-between">
-              <span className="text-[#9CA3AF]">10 – 14.99 km</span>
-              <span className="text-[#F4F4F2] font-semibold">7 pts</span>
-            </div>
-            <div className="col-span-2 rounded-lg bg-[#D4AF37]/12 border border-[#D4AF37]/35 px-2.5 py-1.5 flex justify-between">
-              <span className="text-[#F5DFA0] font-semibold">≥ 15 km</span>
-              <span className="text-[#D4AF37] font-extrabold">20 pts</span>
-            </div>
-          </div>
+          <span className="font-bold text-[#D4AF37] tabular-nums shrink-0">5 pts</span>
         </div>
-        <div className="py-2.5 space-y-1">
-          <div className="flex items-center justify-between">
+        <div className="py-2 flex items-center justify-between">
+          <div>
             <span className="font-semibold text-[#F4F4F2]">Bici</span>
-            <span className="text-[10px] text-[#9CA3AF]">Mín. 14 km</span>
+            <p className="text-[11px] text-[#9CA3AF]">Mínimo 14 km para sumar puntos</p>
           </div>
-          <div className="grid grid-cols-3 gap-1.5 pt-1 text-[11px] tabular-nums">
-            <div className="rounded-lg bg-[#0E1014] px-2 py-1.5 text-center">
-              <span className="block text-[#9CA3AF]">&lt; 14 km</span>
-              <span className="text-[#FCA5A5] font-semibold">0 pts</span>
-            </div>
-            <div className="rounded-lg bg-[#0E1014] px-2 py-1.5 text-center">
-              <span className="block text-[#9CA3AF]">14–19.99</span>
-              <span className="text-[#F4F4F2] font-semibold">5 pts</span>
-            </div>
-            <div className="rounded-lg bg-[#0E1014] px-2 py-1.5 text-center">
-              <span className="block text-[#9CA3AF]">≥ 20 km</span>
-              <span className="text-[#D4AF37] font-semibold">6 pts</span>
-            </div>
-          </div>
+          <span className="font-bold text-[#D4AF37] tabular-nums shrink-0">5 pts</span>
         </div>
         <div className="py-2 flex items-center justify-between gap-3">
           <div>
@@ -340,7 +302,8 @@ export const RulesDocument: React.FC = () => (
           <div>
             <span className="font-semibold text-[#F4F4F2]">Bonus Mensual (1° del mes)</span>
             <p className="text-[11px] text-[#9CA3AF]">
-              Se calcula solo con actividades del mes. Suma al anual sin alterar el mes siguiente.
+              Se calcula solo con actividades del mes. Si dos o más empatan en el 1° puesto, todos
+              los primeros reciben los +10 pts.
             </p>
           </div>
           <span className="font-bold text-[#D4AF37] tabular-nums shrink-0">+10 pts</span>
@@ -394,7 +357,7 @@ export const RulesDocument: React.FC = () => (
         <div className="rounded-xl bg-[#C2413B]/18 border border-[#C2413B]/55 p-3 flex items-center gap-2.5">
           <GrillFireIcon className="w-4 h-4 text-[#EF645E] shrink-0" />
           <div>
-            <strong className="text-[#FCA5A5]">4° Clanes:</strong>{' '}
+            <strong className="text-[#FCA5A5]">Último Clanes:</strong>{' '}
             <span className="text-[#F4F4F2]/90">La pareja última paga el asado + after.</span>
           </div>
         </div>
@@ -428,7 +391,6 @@ interface AdminPanelProps {
     description: string;
   }) => Promise<void>;
   onSavePlayer: (player: Player) => Promise<void>;
-  onSaveTeam: (team: Team) => Promise<void>;
   onSaveSeason: (season: SeasonConfig) => Promise<void>;
   onResetDemo: () => Promise<void>;
   onGoToMonthly: () => void;
@@ -442,7 +404,6 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
   onLock,
   onAddChallenge,
   onSavePlayer,
-  onSaveTeam,
   onSaveSeason,
   onResetDemo,
   onGoToMonthly,
@@ -468,10 +429,7 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
     message: string;
   } | null>(null);
 
-  // Estado edición Equipos / Jugadores / Temporada
-  const [teamDrafts, setTeamDrafts] = useState<Record<string, Team>>(() =>
-    Object.fromEntries(teams.map((t) => [t.id, { ...t }]))
-  );
+  // Estado edición Jugadores / Temporada (nombre/banner de cada clan lo editan sus integrantes desde su perfil)
   const [playerDrafts, setPlayerDrafts] = useState<Record<string, Player>>(() =>
     Object.fromEntries(players.map((p) => [p.id, { ...p }]))
   );
@@ -759,78 +717,14 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
         </button>
       </div>
 
-      {/* Editar las 4 parejas (Constructores) */}
-      <section className="odisea-card rounded-2xl p-4 space-y-3">
-        <div className="flex items-center gap-2">
-          <Users className="w-4 h-4 text-[#C9A45C]" />
-          <h3 className="font-epic text-xs font-bold uppercase tracking-[0.14em] text-[#C9A45C]">
-            Clanes (4 Parejas)
-          </h3>
-        </div>
-
-        <div className="space-y-2.5">
-          {teams.map((t) => {
-            const draft = teamDrafts[t.id] ?? t;
-            const memberCount = players.filter((p) => p.team_id === t.id).length;
-            return (
-              <div
-                key={t.id}
-                className="rounded-xl bg-[#0E1014] border border-[#262B36] p-3 flex items-center gap-2.5"
-              >
-                <input
-                  type="color"
-                  aria-label={`Color de ${draft.name}`}
-                  value={draft.color_accent}
-                  onChange={(e) =>
-                    setTeamDrafts((prev) => ({
-                      ...prev,
-                      [t.id]: { ...draft, color_accent: e.target.value },
-                    }))
-                  }
-                  className="w-8 h-8 rounded-lg bg-transparent border-0 cursor-pointer shrink-0"
-                />
-                <div className="flex-1 min-w-0">
-                  <input
-                    type="text"
-                    value={draft.name}
-                    onChange={(e) =>
-                      setTeamDrafts((prev) => ({
-                        ...prev,
-                        [t.id]: { ...draft, name: e.target.value },
-                      }))
-                    }
-                    className="w-full bg-transparent text-xs font-semibold text-[#F4F4F2] border-b border-[#262B36] focus:border-[#C9A45C] pb-1 focus:outline-none"
-                  />
-                  <span
-                    className={`text-[10px] mt-1 block ${
-                      memberCount === 2 ? 'text-[#9CA3AF]' : 'text-[#FCA5A5]'
-                    }`}
-                  >
-                    {memberCount} integrante(s) {memberCount !== 2 ? '· deben ser 2' : ''}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void onSaveTeam(draft)}
-                  className="p-2 rounded-lg bg-[#171A21] border border-[#262B36] hover:border-[#D4AF37] text-[#D4AF37]"
-                  title="Guardar equipo"
-                >
-                  <Save className="w-4 h-4" />
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Editar los 8 jugadores + vínculo a subcarpeta de Google Drive (cada jugador cambia su propio PIN desde su perfil) */}
+      {/* Editar los participantes + vínculo a subcarpeta de Google Drive */}
       <section className="odisea-card rounded-2xl p-4 space-y-3">
         <div>
           <h3 className="font-epic text-xs font-bold uppercase tracking-[0.14em] text-[#C9A45C]">
-            Los {players.length} Participantes, Grupos y Subcarpetas Drive
+            Los {players.length} Participantes, Clanes y Subcarpetas Drive
           </h3>
           <p className="text-[11px] text-[#9CA3AF] mt-0.5">
-            Elegí el grupo de cada jugador (o «Solo Individual») y cada uno cambia su propio PIN desde su perfil.
+            El nombre y banner de cada clan lo edita cualquiera de sus integrantes desde su propio perfil.
           </p>
         </div>
 

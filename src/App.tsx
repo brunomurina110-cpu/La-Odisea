@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { ProfileGate } from './components/auth/ProfileGate';
+import { ClanProfileModal } from './components/clans/ClanProfileModal';
 import { FeedView } from './components/feed/FeedView';
 import { OdiseaEmblem } from './components/icons/OdiseaIcons';
 import { AppShell } from './components/layout/AppShell';
@@ -17,6 +18,7 @@ const OdiseaWorkspace: React.FC = () => {
   const { loading, currentPlayer, guestMode, logout } = useOdisea();
   const [activeTab, setActiveTab] = useState<ActiveTab>('tablas');
   const [profilePlayerId, setProfilePlayerId] = useState<string | null>(null);
+  const [profileClanId, setProfileClanId] = useState<string | null>(null);
   const [rulesModalOpen, setRulesModalOpen] = useState(false);
   const [adminModalOpen, setAdminModalOpen] = useState(false);
 
@@ -48,6 +50,7 @@ const OdiseaWorkspace: React.FC = () => {
         {activeTab === 'tablas' && (
           <StandingsView
             onSelectPlayer={(id) => setProfilePlayerId(id)}
+            onSelectClan={(teamId) => setProfileClanId(teamId)}
             onGoToMonthly={() => setActiveTab('meses')}
           />
         )}
@@ -78,6 +81,12 @@ const OdiseaWorkspace: React.FC = () => {
       <PlayerProfileModal
         playerId={profilePlayerId}
         onClose={() => setProfilePlayerId(null)}
+      />
+
+      <ClanProfileModal
+        teamId={profileClanId}
+        onClose={() => setProfileClanId(null)}
+        onSelectPlayer={(id) => setProfilePlayerId(id)}
       />
 
       <RulesModal open={rulesModalOpen} onClose={() => setRulesModalOpen(false)} />

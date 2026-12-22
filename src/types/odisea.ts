@@ -6,6 +6,8 @@ export interface Team {
   id: string;
   name: string;
   color_accent: string;
+  /** Banner horizontal opcional del clan (editable solo por sus integrantes) */
+  banner_url?: string | null;
 }
 
 export interface Player {
@@ -169,6 +171,24 @@ export interface PlayerProfileStats {
   challengesCompleted: number;
   challengesFailed: number;
   monthlyBonusWins: MonthlyBonus[];
+  recentActivities: Activity[];
+}
+
+export interface ClanProfileStats {
+  standing: ConstructorStanding;
+  goalTarget: number;
+  goalProgressPct: number;
+  expectedPoints: number;
+  paceDiff: number;
+  paceStatus: PaceStatus;
+  projectedAnnual: number;
+  monthlyEvolution: PlayerMonthlyEvolution[];
+  breakdownByType: Record<ActivityType, { count: number; points: number }>;
+  totalRunningKm: number;
+  totalCyclingKm: number;
+  longestRunKm: number;
+  longestRideKm: number;
+  monthlyWinsCount: number;
   recentActivities: Activity[];
 }
 

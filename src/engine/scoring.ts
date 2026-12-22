@@ -3,6 +3,7 @@ import type {
   ActivityPointCalculation,
   ActivityType,
   ChallengeStatus,
+  ClanProfileStats,
   ConstructorStanding,
   IndividualStanding,
   MonthlyBonus,
@@ -84,13 +85,13 @@ export const ACTIVITY_META: Record<
     label: 'Correr',
     shortLabel: 'Correr',
     unit: 'km',
-    summary: '6k: 5 · 8k: 6 · 10k: 7 · 15k+: 20',
+    summary: 'Mínimo 6 km · 5 pts',
   },
   bici: {
     label: 'Bici',
     shortLabel: 'Bici',
     unit: 'km',
-    summary: '14k: 5 · 20k+: 6',
+    summary: 'Mínimo 14 km · 5 pts',
   },
   desafio: {
     label: 'Desafío',
@@ -138,34 +139,10 @@ export function calculateActivityPoints(params: {
           warning: 'No alcanza el mínimo de 6 km para sumar puntos en Correr.',
         };
       }
-      if (km < 8) {
-        return {
-          points: 5,
-          meetsMinimum: true,
-          tierLabel: 'Tramo 6 – 7.99 km',
-          warning: null,
-        };
-      }
-      if (km < 10) {
-        return {
-          points: 6,
-          meetsMinimum: true,
-          tierLabel: 'Tramo 8 – 9.99 km',
-          warning: null,
-        };
-      }
-      if (km < 15) {
-        return {
-          points: 7,
-          meetsMinimum: true,
-          tierLabel: 'Tramo 10 – 14.99 km',
-          warning: null,
-        };
-      }
       return {
-        points: 20,
+        points: 5,
         meetsMinimum: true,
-        tierLabel: 'Fondo épico (≥ 15 km)',
+        tierLabel: 'Correr (≥ 6 km)',
         warning: null,
       };
     }
@@ -180,18 +157,10 @@ export function calculateActivityPoints(params: {
           warning: 'No alcanza el mínimo de 14 km para sumar puntos en Bici.',
         };
       }
-      if (km < 20) {
-        return {
-          points: 5,
-          meetsMinimum: true,
-          tierLabel: 'Tramo 14 – 19.99 km',
-          warning: null,
-        };
-      }
       return {
-        points: 6,
+        points: 5,
         meetsMinimum: true,
-        tierLabel: 'Tramo ≥ 20 km',
+        tierLabel: 'Bici (≥ 14 km)',
         warning: null,
       };
     }
@@ -529,7 +498,8 @@ export function computeMonthlyStandings(
     return parsed !== null && parsed.year === seasonYear && parsed.month === month;
   });
 
-  const existingBonus = monthlyBonuses.find(
+  // Soporta múltiples ganadores en caso de empate mensual en el 1° puesto
+  const monthBonuses = monthlyBonuses.filter(
     (b) => b.year === seasonYear && b.month === month
   );
 
@@ -545,7 +515,7 @@ export function computeMonthlyStandings(
       team: resolvedTeam,
       monthlyPoints,
       activitiesCount: mine.length,
-      hasWonBonus: existingBonus?.player_id === player.id,
+      hasWonBonus: monthBonuses.some((b) => b.player_id === player.id),
     };
   });
 
@@ -670,5 +640,111 @@ export function computePlayerProfileStats(
     challengesFailed,
     monthlyBonusWins: playerBonuses,
     recentActivities: playerActivities.slice(0, 12),
+  };
+}
+
+/**
+ * Estadísticas detalladas para el perfil de un Clan (pareja de 2 integrantes).
+ */
+export function computeClanProfileStats(
+  teamId: string,
+  constructorStandings: ConstructorStanding[],
+  activities: Activity[],
+  monthlyBonuses: MonthlyBonus[],
+  seasonYear: number,
+  referenceDateStr: string | null,
+  now: Date = new Date()
+): ClanProfileStats | null {
+  const standing = constructorStandings.find((c) => c.team.id === teamId);
+  if (!standing) return null;
+
+  const memberIds = new Set(standing.members.map((m) => m.player.id));
+  const memberCount = Math.max(1, standing.members.length);
+  const seasonProgress = getSeasonProgress(seasonYear, referenceDateStr, now);
+
+  const clanActivities = activities
+    .filter((a) => memberIds.has(a.player_id) && isValidCompetitionDate(a.date, seasonYear))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.created_at.localeCompare(a.created_at));
+
+  const clanBonuses = monthlyBonuses
+    .filter((b) => memberIds.has(b.player_id) && b.year === seasonYear)
+    .sort((a, b) => a.month - b.month);
+
+  const breakdownByType: Record<ActivityType, { count: number; points: number }> = {
+    gym: { count: 0, points: 0 },
+    entreno: { count: 0, points: 0 },
+    correr: { count: 0, points: 0 },
+    bici: { count: 0, points: 0 },
+    desafio: { count: 0, points: 0 },
+  };
+
+  let totalRunningKm = 0;
+  let totalCyclingKm = 0;
+  let longestRunKm = 0;
+  let longestRideKm = 0;
+
+  for (const act of clanActivities) {
+    breakdownByType[act.type].count += 1;
+    breakdownByType[act.type].points += act.points;
+
+    if (act.type === 'correr' && act.distance_km) {
+      totalRunningKm += act.distance_km;
+      if (act.distance_km > longestRunKm) longestRunKm = act.distance_km;
+    }
+    if (act.type === 'bici' && act.distance_km) {
+      totalCyclingKm += act.distance_km;
+      if (act.distance_km > longestRideKm) longestRideKm = act.distance_km;
+    }
+  }
+
+  let cumulative = 0;
+  const seasonMonths = getSeasonMonths(seasonYear);
+  const monthlyEvolution: PlayerMonthlyEvolution[] = seasonMonths.map((m) => {
+    const mActs = clanActivities.filter((a) => parseIsoDate(a.date)?.month === m.month);
+    const activityPoints = mActs.reduce((sum, a) => sum + a.points, 0);
+    const mBonuses = clanBonuses.filter((b) => b.month === m.month);
+    const bonusPoints = mBonuses.reduce((sum, b) => sum + b.points, 0);
+    cumulative += activityPoints + bonusPoints;
+
+    return {
+      month: m.month,
+      shortLabel: m.short,
+      activityPoints,
+      bonusPoints,
+      cumulativePoints: cumulative,
+      wonMonth: mBonuses.length > 0,
+    };
+  });
+
+  const goalTarget = ANNUAL_MINIMUM_POINTS * memberCount;
+  const goalProgressPct = Math.max(
+    0,
+    Math.min(100, Math.round((standing.totalPoints / goalTarget) * 1000) / 10)
+  );
+  const expectedPoints = seasonProgress.expectedPointsToDate * memberCount;
+  const paceDiff = standing.totalPoints - expectedPoints;
+  const paceStatus: PaceStatus =
+    paceDiff > 0 ? 'ahead' : paceDiff < 0 ? 'behind' : 'on_track';
+  const projectedAnnual =
+    seasonProgress.elapsedDays > 0
+      ? Math.round((standing.totalPoints / seasonProgress.elapsedDays) * seasonProgress.totalSeasonDays)
+      : standing.totalPoints;
+
+  return {
+    standing,
+    goalTarget,
+    goalProgressPct,
+    expectedPoints,
+    paceDiff,
+    paceStatus,
+    projectedAnnual,
+    monthlyEvolution,
+    breakdownByType,
+    totalRunningKm: Math.round(totalRunningKm * 10) / 10,
+    totalCyclingKm: Math.round(totalCyclingKm * 10) / 10,
+    longestRunKm: Math.round(longestRunKm * 10) / 10,
+    longestRideKm: Math.round(longestRideKm * 10) / 10,
+    monthlyWinsCount: clanBonuses.length,
+    recentActivities: clanActivities.slice(0, 10),
   };
 }

@@ -85,7 +85,7 @@ interface OdiseaContextValue {
   updateActivity: (activity: Activity) => Promise<void>;
   deleteActivity: (activityId: string) => Promise<void>;
   toggleReaction: (activityId: string, emoji: string) => Promise<void>;
-  awardMonthlyBonus: (month: number, playerId: string) => Promise<void>;
+  awardMonthlyBonuses: (month: number, playerIds: string[]) => Promise<void>;
   revokeMonthlyBonus: (month: number) => Promise<void>;
   updatePlayer: (player: Player) => Promise<void>;
   updateTeam: (team: Team) => Promise<void>;
@@ -498,18 +498,23 @@ export const OdiseaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     [repository, reloadState, showToast]
   );
 
-  const awardMonthlyBonus = useCallback(
-    async (month: number, playerId: string) => {
+  const awardMonthlyBonuses = useCallback(
+    async (month: number, playerIds: string[]) => {
       if (!state) return;
-      const bonus: MonthlyBonus = {
-        id: `bonus-${state.season.year}-${String(month).padStart(2, '0')}`,
+      const uniqueIds = Array.from(new Set(playerIds)).filter(Boolean);
+      if (uniqueIds.length === 0) return;
+
+      const nowIso = new Date().toISOString();
+      const bonuses: MonthlyBonus[] = uniqueIds.map((playerId) => ({
+        id: `bonus-${state.season.year}-${String(month).padStart(2, '0')}-${playerId}`,
         month,
         year: state.season.year,
         player_id: playerId,
         points: 10,
-        awarded_at: new Date().toISOString(),
-      };
-      await repository.upsertMonthlyBonus(bonus);
+        awarded_at: nowIso,
+      }));
+
+      await repository.replaceMonthlyBonuses(month, state.season.year, bonuses);
       setState((prev) => {
         if (!prev) return prev;
         const without = prev.monthly_bonuses.filter(
@@ -517,11 +522,19 @@ export const OdiseaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
         );
         return {
           ...prev,
-          monthly_bonuses: [...without, bonus].sort((a, b) => a.month - b.month),
+          monthly_bonuses: [...without, ...bonuses].sort((a, b) => a.month - b.month),
         };
       });
-      const winner = state.players.find((p) => p.id === playerId);
-      showToast(`Bonus +10 pts otorgado a ${winner?.nickname ?? 'ganador'}`, 'gold');
+
+      const names = uniqueIds
+        .map((id) => state.players.find((p) => p.id === id)?.nickname ?? 'ganador')
+        .join(', ');
+      showToast(
+        uniqueIds.length > 1
+          ? `Empate mensual · +10 pts otorgados a ${names}`
+          : `Bonus +10 pts otorgado a ${names}`,
+        'gold'
+      );
     },
     [repository, state, showToast]
   );
@@ -614,7 +627,7 @@ export const OdiseaProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     updateActivity,
     deleteActivity,
     toggleReaction,
-    awardMonthlyBonus,
+    awardMonthlyBonuses,
     revokeMonthlyBonus,
     updatePlayer,
     updateTeam,

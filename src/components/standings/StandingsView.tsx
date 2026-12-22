@@ -16,6 +16,7 @@ import {
 
 interface StandingsViewProps {
   onSelectPlayer: (playerId: string) => void;
+  onSelectClan: (teamId: string) => void;
   onGoToMonthly: () => void;
 }
 
@@ -23,6 +24,7 @@ type LeagueTab = 'individual' | 'constructores';
 
 export const StandingsView: React.FC<StandingsViewProps> = ({
   onSelectPlayer,
+  onSelectClan,
   onGoToMonthly,
 }) => {
   const {
@@ -183,6 +185,7 @@ export const StandingsView: React.FC<StandingsViewProps> = ({
             <ConstructorCard
               key={teamRow.team.id}
               row={teamRow}
+              onSelectClan={onSelectClan}
               onSelectPlayer={onSelectPlayer}
             />
           ))}
@@ -332,8 +335,9 @@ const IndividualCard: React.FC<{
 
 const ConstructorCard: React.FC<{
   row: ConstructorStanding;
+  onSelectClan: (teamId: string) => void;
   onSelectPlayer: (playerId: string) => void;
-}> = ({ row, onSelectPlayer }) => {
+}> = ({ row, onSelectClan, onSelectPlayer }) => {
   const hasPoints = row.totalPoints > 0;
   const cardStyle =
     hasPoints && row.zone === 'gold'
@@ -343,79 +347,110 @@ const ConstructorCard: React.FC<{
         : 'odisea-card';
 
   return (
-    <div className={`${cardStyle} rounded-2xl p-4`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="w-8 h-8 rounded-xl bg-[#0E1014]/80 border border-[#262B36] flex items-center justify-center shrink-0">
-            {hasPoints && row.rank === 1 ? (
-              <LaurelIcon className="w-5 h-5 text-[#D4AF37]" />
-            ) : (
-              <span
-                className={`font-epic text-sm font-bold tabular-nums ${
-                  hasPoints && row.zone === 'asado_after' ? 'text-[#E06C65]' : 'text-[#9CA3AF]'
-                }`}
-              >
-                {row.rank}°
-              </span>
-            )}
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span
-                className="w-2.5 h-2.5 rounded-full shrink-0"
-                style={{ backgroundColor: row.team.color_accent }}
-              />
-              <h3 className="font-epic text-sm font-bold text-[#F4F4F2] truncate">
-                {row.team.name}
-              </h3>
+    <div className={`${cardStyle} rounded-2xl overflow-hidden`}>
+      {/* Banner opcional del Clan */}
+      {row.team.banner_url && (
+        <button
+          type="button"
+          onClick={() => onSelectClan(row.team.id)}
+          className="relative block w-full h-24 overflow-hidden border-b border-[#262B36]/80"
+        >
+          <img
+            src={row.team.banner_url}
+            alt={`Banner de ${row.team.name}`}
+            className="w-full h-full object-cover"
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'linear-gradient(180deg, rgba(14,16,20,0.12) 0%, rgba(23,26,33,0.72) 100%)',
+            }}
+          />
+        </button>
+      )}
+
+      <div className="p-4">
+        <button
+          type="button"
+          onClick={() => onSelectClan(row.team.id)}
+          className="w-full flex items-center justify-between gap-3 text-left group"
+        >
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-[#0E1014]/80 border border-[#262B36] flex items-center justify-center shrink-0">
+              {hasPoints && row.rank === 1 ? (
+                <LaurelIcon className="w-5 h-5 text-[#D4AF37]" />
+              ) : (
+                <span
+                  className={`font-epic text-sm font-bold tabular-nums ${
+                    hasPoints && row.zone === 'asado_after' ? 'text-[#E06C65]' : 'text-[#9CA3AF]'
+                  }`}
+                >
+                  {row.rank}°
+                </span>
+              )}
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{ backgroundColor: row.team.color_accent }}
+                />
+                <h3 className="font-epic text-sm font-bold text-[#F4F4F2] group-hover:text-[#D4AF37] transition-colors truncate">
+                  {row.team.name}
+                </h3>
+              </div>
             </div>
           </div>
-        </div>
 
-        <div className="text-right shrink-0">
-          <div className="text-2xl font-extrabold text-[#F4F4F2] tabular-nums leading-none">
-            {row.totalPoints}
+          <div className="text-right shrink-0 flex items-center gap-1.5">
+            <div>
+              <div className="text-2xl font-extrabold text-[#F4F4F2] tabular-nums leading-none">
+                {row.totalPoints}
+              </div>
+              <div className="text-[10px] uppercase tracking-wider text-[#9CA3AF] mt-0.5">pts</div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-[#9CA3AF]/60 group-hover:text-[#D4AF37] transition-colors" />
           </div>
-          <div className="text-[10px] uppercase tracking-wider text-[#9CA3AF] mt-0.5">pts</div>
-        </div>
-      </div>
+        </button>
 
-      {/* Desglose individual de la pareja */}
-      <div className="mt-3.5 pt-3 border-t border-[#262B36]/80 grid grid-cols-2 gap-2">
-        {row.members.map((member) => {
-          const sharePct =
-            row.totalPoints > 0 ? Math.round((member.totalPoints / row.totalPoints) * 100) : 50;
-          return (
-            <button
-              key={member.player.id}
-              type="button"
-              onClick={() => onSelectPlayer(member.player.id)}
-              className="rounded-xl bg-[#0E1014]/70 border border-[#262B36] hover:border-[#C9A45C]/45 p-2.5 text-left transition-colors"
-            >
-              <div className="flex items-center justify-between gap-1.5">
-                <span className="text-xs font-semibold text-[#F4F4F2] truncate">
-                  {member.player.nickname}
-                </span>
-                <span className="text-xs font-bold text-[#D4AF37] tabular-nums">
-                  {member.totalPoints}
-                </span>
-              </div>
-              <div className="mt-1.5 h-1.5 w-full rounded-full bg-[#171A21] overflow-hidden">
-                <div
-                  className="h-full rounded-full transition-all duration-500"
-                  style={{
-                    width: `${sharePct}%`,
-                    backgroundColor: row.team.color_accent,
-                  }}
-                />
-              </div>
-              <div className="mt-1 flex items-center justify-between text-[10px] text-[#9CA3AF] tabular-nums">
-                <span>Aporte {sharePct}%</span>
-                <span>{member.rank}° indiv.</span>
-              </div>
-            </button>
-          );
-        })}
+        {/* Desglose individual de la pareja */}
+        <div className="mt-3.5 pt-3 border-t border-[#262B36]/80 grid grid-cols-2 gap-2">
+          {row.members.map((member) => {
+            const sharePct =
+              row.totalPoints > 0 ? Math.round((member.totalPoints / row.totalPoints) * 100) : 50;
+            return (
+              <button
+                key={member.player.id}
+                type="button"
+                onClick={() => onSelectPlayer(member.player.id)}
+                className="rounded-xl bg-[#0E1014]/70 border border-[#262B36] hover:border-[#C9A45C]/45 p-2.5 text-left transition-colors"
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-xs font-semibold text-[#F4F4F2] truncate">
+                    {member.player.nickname}
+                  </span>
+                  <span className="text-xs font-bold text-[#D4AF37] tabular-nums">
+                    {member.totalPoints}
+                  </span>
+                </div>
+                <div className="mt-1.5 h-1.5 w-full rounded-full bg-[#171A21] overflow-hidden">
+                  <div
+                    className="h-full rounded-full transition-all duration-500"
+                    style={{
+                      width: `${sharePct}%`,
+                      backgroundColor: row.team.color_accent,
+                    }}
+                  />
+                </div>
+                <div className="mt-1 flex items-center justify-between text-[10px] text-[#9CA3AF] tabular-nums">
+                  <span>Aporte {sharePct}%</span>
+                  <span>{member.rank}° indiv.</span>
+                </div>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
