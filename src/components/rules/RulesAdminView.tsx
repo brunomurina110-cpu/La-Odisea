@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import {
   CalendarCog,
+  Camera,
   CheckCircle2,
   Cloud,
   Database,
   ExternalLink,
   FolderOpen,
+  ImagePlus,
   Loader2,
   Lock,
   RotateCcw,
@@ -13,6 +15,7 @@ import {
   ShieldCheck,
   Swords,
   Unlock,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -22,14 +25,15 @@ import {
 } from '../../config/driveFolders';
 import { useOdisea } from '../../context/OdiseaContext';
 import {
-  calculateActivityPoints,
   formatIsoDate,
   isDecemberAllowedForSeason,
   isValidCompetitionDate,
 } from '../../engine/scoring';
 import {
+  compressImageFile,
   resolveDriveUploadEndpoint,
   testDriveUploadEndpoint,
+  uploadActivityPhotoToDrive,
 } from '../../services/driveStorage';
 import type { ChallengeStatus, Player, SeasonConfig, Team } from '../../types/odisea';
 import {
@@ -221,22 +225,27 @@ export const RulesAdminView: React.FC<RulesAdminViewProps> = ({
           teams={state.teams}
           season={state.season}
           onLock={lockAdmin}
-          onAddChallenge={async ({ playerId, status, date, description }) => {
-            const calc = calculateActivityPoints({
-              type: 'desafio',
-              challengeStatus: status,
-            });
+          onAddChallenge={async ({
+            playerId,
+            status,
+            points,
+            date,
+            description,
+            proofUrl,
+            driveFileId,
+            driveViewUrl,
+          }) => {
             await addActivity({
               player_id: playerId,
               type: 'desafio',
               distance_km: null,
               challenge_status: status,
-              points: calc.points,
+              points,
               date,
               notes: description,
-              proof_url: null,
-              drive_file_id: null,
-              drive_view_url: null,
+              proof_url: proofUrl,
+              drive_file_id: driveFileId,
+              drive_view_url: driveViewUrl,
             });
           }}
           onSavePlayer={updatePlayer}
@@ -291,11 +300,11 @@ export const RulesDocument: React.FC = () => (
           <div>
             <span className="font-semibold text-[#F4F4F2]">Desafío</span>
             <p className="text-[11px] text-[#9CA3AF]">
-              Por su alto impacto, únicamente el administrador registra desafíos cumplidos o fallados.
+              Puntaje a sumar o restar definido en el momento del desafío por el grupo.
             </p>
           </div>
-          <span className="tabular-nums font-bold shrink-0">
-            <span className="text-emerald-400">+30</span> / <span className="text-[#FCA5A5]">-10</span>
+          <span className="tabular-nums font-bold shrink-0 text-[#D4AF37]">
+            Variable (+/-)
           </span>
         </div>
         <div className="py-2 flex items-center justify-between gap-3">
@@ -387,8 +396,12 @@ interface AdminPanelProps {
   onAddChallenge: (params: {
     playerId: string;
     status: ChallengeStatus;
+    points: number;
     date: string;
     description: string;
+    proofUrl: string | null;
+    driveFileId: string | null;
+    driveViewUrl: string | null;
   }) => Promise<void>;
   onSavePlayer: (player: Player) => Promise<void>;
   onSaveSeason: (season: SeasonConfig) => Promise<void>;
@@ -417,8 +430,11 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
 
   const [challengePlayerId, setChallengePlayerId] = useState(players[0]?.id ?? '');
   const [challengeStatus, setChallengeStatus] = useState<ChallengeStatus>('completed');
+  const [challengePointsInput, setChallengePointsInput] = useState('30');
   const [challengeDate, setChallengeDate] = useState(defaultChallengeDate);
   const [challengeDesc, setChallengeDesc] = useState('');
+  const [challengePhotoDataUrl, setChallengePhotoDataUrl] = useState<string | null>(null);
+  const [challengePhotoError, setChallengePhotoError] = useState<string | null>(null);
   const [savingChallenge, setSavingChallenge] = useState(false);
 
   // Estado Google Drive Bridge
@@ -438,23 +454,75 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
   const decAllowed = isDecemberAllowedForSeason(season.year);
 
   const challengeDateValid = isValidCompetitionDate(challengeDate, season.year);
+  const parsedChallengeMagnitude = Math.abs(Math.round(Number(challengePointsInput) || 0));
+  const signedChallengePoints =
+    challengeStatus === 'completed' ? parsedChallengeMagnitude : -parsedChallengeMagnitude;
   const canSubmitChallenge =
-    !savingChallenge && challengeDateValid && challengeDesc.trim().length > 0 && !!challengePlayerId;
+    !savingChallenge &&
+    challengeDateValid &&
+    parsedChallengeMagnitude > 0 &&
+    challengeDesc.trim().length > 0 &&
+    !!challengePlayerId;
 
   const activeDriveEndpoint = resolveDriveUploadEndpoint(season.drive_upload_url);
+
+  const handleChallengePhotoSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setChallengePhotoError(null);
+    try {
+      const compressed = await compressImageFile(file);
+      setChallengePhotoDataUrl(compressed);
+    } catch (err) {
+      setChallengePhotoError(err instanceof Error ? err.message : 'Error procesando la foto.');
+    } finally {
+      event.target.value = '';
+    }
+  };
 
   const handleSubmitChallenge = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmitChallenge) return;
     setSavingChallenge(true);
+    setChallengePhotoError(null);
     try {
+      let proofUrl: string | null = challengePhotoDataUrl;
+      let driveFileId: string | null = null;
+      let driveViewUrl: string | null = null;
+
+      if (challengePhotoDataUrl) {
+        const targetPlayer = players.find((p) => p.id === challengePlayerId);
+        if (targetPlayer) {
+          const uploaded = await uploadActivityPhotoToDrive({
+            dataUrl: challengePhotoDataUrl,
+            player: targetPlayer,
+            activityType: 'desafio',
+            date: challengeDate,
+            rootFolderId: season.drive_root_folder_id,
+            uploadEndpoint: activeDriveEndpoint,
+          });
+          proofUrl = uploaded.imageUrl;
+          driveFileId = uploaded.driveFileId;
+          driveViewUrl = uploaded.driveViewUrl;
+        }
+      }
+
       await onAddChallenge({
         playerId: challengePlayerId,
         status: challengeStatus,
+        points: signedChallengePoints,
         date: challengeDate,
         description: challengeDesc.trim(),
+        proofUrl,
+        driveFileId,
+        driveViewUrl,
       });
       setChallengeDesc('');
+      setChallengePhotoDataUrl(null);
+    } catch (err) {
+      setChallengePhotoError(
+        err instanceof Error ? err.message : 'No se pudo subir la foto del desafío.'
+      );
     } finally {
       setSavingChallenge(false);
     }
@@ -505,13 +573,13 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
         </button>
       </div>
 
-      {/* NUEVA SECCIÓN: Cargar Desafío (+30 / -10) — Exclusivo Administrador */}
+      {/* Cargar Desafío (puntaje editable + foto comprobante para el Feed) */}
       <form onSubmit={handleSubmitChallenge} className="odisea-card rounded-2xl p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Swords className="w-4 h-4 text-[#D4AF37]" />
             <h3 className="font-epic text-xs font-bold uppercase tracking-[0.14em] text-[#D4AF37]">
-              Cargar Desafío (+30 / -10)
+              Cargar Desafío
             </h3>
           </div>
           <span className="text-[10px] px-2 py-0.5 rounded-full bg-[#D4AF37]/15 border border-[#D4AF37]/40 text-[#F5DFA0] font-semibold">
@@ -520,8 +588,8 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
         </div>
 
         <p className="text-[11px] text-[#9CA3AF]">
-          Los desafíos ya no aparecen en la carga diaria de los usuarios. Registralos acá cuando se
-          cumplan o fallen.
+          Definí los puntos a sumar o restar y adjuntá la foto de prueba para que aparezca en el
+          Feed a nombre del jugador.
         </p>
 
         <div className="grid grid-cols-2 gap-2.5">
@@ -557,31 +625,54 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
+        {/* Resultado (Sumar / Restar) + Cantidad personalizada de puntos */}
+        <div className="grid grid-cols-3 gap-2">
           <button
             type="button"
-            onClick={() => setChallengeStatus('completed')}
+            onClick={() => {
+              setChallengeStatus('completed');
+              if (challengePointsInput === '10') setChallengePointsInput('30');
+            }}
             className={`rounded-xl p-2.5 border text-center transition-all flex items-center justify-center gap-1.5 text-xs font-bold ${
               challengeStatus === 'completed'
                 ? 'bg-emerald-500/15 border-emerald-400/60 text-emerald-300'
                 : 'bg-[#0E1014] border-[#262B36] text-[#9CA3AF]'
             }`}
           >
-            <CheckCircle2 className="w-4 h-4" />
-            Cumplido (+30)
+            <CheckCircle2 className="w-4 h-4 shrink-0" />
+            Sumar (+)
           </button>
           <button
             type="button"
-            onClick={() => setChallengeStatus('failed')}
+            onClick={() => {
+              setChallengeStatus('failed');
+              if (challengePointsInput === '30') setChallengePointsInput('10');
+            }}
             className={`rounded-xl p-2.5 border text-center transition-all flex items-center justify-center gap-1.5 text-xs font-bold ${
               challengeStatus === 'failed'
                 ? 'bg-[#C2413B]/20 border-[#C2413B]/70 text-[#FCA5A5]'
                 : 'bg-[#0E1014] border-[#262B36] text-[#9CA3AF]'
             }`}
           >
-            <XCircle className="w-4 h-4" />
-            Fallado (-10)
+            <XCircle className="w-4 h-4 shrink-0" />
+            Restar (-)
           </button>
+          <div className="relative">
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={500}
+              aria-label="Puntos del desafío"
+              placeholder="Pts"
+              value={challengePointsInput}
+              onChange={(e) => setChallengePointsInput(e.target.value.replace(/[^0-9]/g, ''))}
+              className="w-full h-full rounded-xl bg-[#0E1014] border border-[#262B36] focus:border-[#D4AF37] px-3 pr-8 py-2 text-sm font-extrabold text-[#F4F4F2] tabular-nums focus:outline-none"
+            />
+            <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] font-semibold text-[#9CA3AF]">
+              pts
+            </span>
+          </div>
         </div>
 
         <input
@@ -593,6 +684,57 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
           className="w-full rounded-xl bg-[#0E1014] border border-[#262B36] focus:border-[#D4AF37] px-3 py-2 text-xs text-[#F4F4F2] placeholder:text-[#9CA3AF]/50 focus:outline-none"
         />
 
+        {/* Foto de prueba del desafío (se sube a Drive del jugador y aparece en el Feed) */}
+        <div className="space-y-2">
+          <span className="block text-[10px] uppercase tracking-wider text-[#9CA3AF]">
+            Foto de prueba para el Feed (opcional)
+          </span>
+          {challengePhotoDataUrl ? (
+            <div className="relative rounded-xl overflow-hidden border border-[#262B36]">
+              <img
+                src={challengePhotoDataUrl}
+                alt="Vista previa foto de desafío"
+                className="w-full max-h-48 object-cover"
+              />
+              <button
+                type="button"
+                onClick={() => setChallengePhotoDataUrl(null)}
+                aria-label="Quitar foto del desafío"
+                className="absolute top-2 right-2 p-1.5 rounded-lg bg-[#0E1014]/85 border border-[#262B36] text-[#FCA5A5]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <label className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-dashed border-[#3A4152] hover:border-[#D4AF37] bg-[#0E1014]/70 cursor-pointer text-xs font-semibold text-[#F4F4F2] transition-colors">
+                <Camera className="w-4 h-4 text-[#D4AF37]" />
+                Sacar foto
+                <input
+                  type="file"
+                  accept="image/*"
+                  capture="environment"
+                  onChange={(e) => void handleChallengePhotoSelect(e)}
+                  className="hidden"
+                />
+              </label>
+              <label className="flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-xl border border-dashed border-[#3A4152] hover:border-[#C9A45C] bg-[#0E1014]/70 cursor-pointer text-xs font-semibold text-[#F4F4F2] transition-colors">
+                <ImagePlus className="w-4 h-4 text-[#60A5FA]" />
+                Subir foto
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => void handleChallengePhotoSelect(e)}
+                  className="hidden"
+                />
+              </label>
+            </div>
+          )}
+          {challengePhotoError && (
+            <p className="text-[11px] text-[#FCA5A5]">{challengePhotoError}</p>
+          )}
+        </div>
+
         {!challengeDateValid && (
           <p className="text-[11px] text-[#FCA5A5]">
             La fecha debe estar dentro de la temporada {season.year} ({decAllowed ? '1 Ene – 31 Dic' : '1 Ene – 30 Nov'}).
@@ -602,15 +744,20 @@ const AdminPanel: React.FC<AdminPanelProps> = ({
         <button
           type="submit"
           disabled={!canSubmitChallenge}
-          className={`w-full py-2.5 rounded-xl text-xs font-bold transition-all ${
+          className={`w-full py-2.5 rounded-xl text-xs font-bold transition-all inline-flex items-center justify-center gap-1.5 ${
             canSubmitChallenge
               ? 'bg-[#D4AF37] hover:bg-[#E2BE4C] text-[#0E1014]'
               : 'bg-[#262B36] text-[#9CA3AF]/60 cursor-not-allowed'
           }`}
         >
-          {savingChallenge
-            ? 'Registrando desafío...'
-            : `Registrar Desafío (${challengeStatus === 'completed' ? '+30 pts' : '-10 pts'})`}
+          {savingChallenge ? (
+            <>
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              Subiendo y registrando...
+            </>
+          ) : (
+            `Registrar Desafío (${signedChallengePoints >= 0 ? `+${signedChallengePoints}` : signedChallengePoints} pts)`
+          )}
         </button>
       </form>
 
