@@ -348,12 +348,13 @@ const ConstructorCard: React.FC<{
 
   return (
     <div className={`${cardStyle} rounded-2xl overflow-hidden`}>
-      {/* Banner opcional del Clan */}
+      {/* Banner opcional del Clan (misma proporción exacta 900x320 del editor) */}
       {row.team.banner_url && (
         <button
           type="button"
           onClick={() => onSelectClan(row.team.id)}
-          className="relative block w-full h-24 overflow-hidden border-b border-[#262B36]/80"
+          style={{ aspectRatio: '900 / 320' }}
+          className="relative block w-full overflow-hidden border-b border-[#262B36]/80"
         >
           <img
             src={row.team.banner_url}

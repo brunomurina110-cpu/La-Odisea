@@ -71,9 +71,12 @@ export const ClanProfileModal: React.FC<ClanProfileModalProps> = ({
         className="w-full max-w-lg max-h-[90dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-[#0E1014] border-t sm:border border-[#262B36] shadow-2xl animate-modal-up"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Banner superior del Clan */}
+        {/* Banner superior del Clan (misma proporción exacta 900x320 del editor) */}
         {standing.team.banner_url ? (
-          <div className="relative h-36 w-full overflow-hidden border-b border-[#262B36]">
+          <div
+            style={{ aspectRatio: '900 / 320' }}
+            className="relative w-full overflow-hidden border-b border-[#262B36]"
+          >
             <img
               src={standing.team.banner_url}
               alt={`Banner de ${standing.team.name}`}

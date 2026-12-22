@@ -23,9 +23,10 @@ import {
   formatDisplayDate,
   isDecemberAllowedForSeason,
 } from '../../engine/scoring';
-import { compressAvatarImage, compressBannerImage } from '../../services/driveStorage';
+import { compressAvatarImage } from '../../services/driveStorage';
 import type { ActivityType } from '../../types/odisea';
 import { hashPin, verifyPin } from '../../utils/pin';
+import { BannerCropModal } from '../clans/BannerCropModal';
 import { PlayerAvatar } from '../common/PlayerAvatar';
 import { ActivityTypeIcon, LaurelIcon } from '../icons/OdiseaIcons';
 
@@ -66,6 +67,7 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
   const [clanColorInput, setClanColorInput] = useState('#C9A45C');
   const [savingClan, setSavingClan] = useState(false);
   const [clanError, setClanError] = useState<string | null>(null);
+  const [pendingBannerFile, setPendingBannerFile] = useState<File | null>(null);
 
   const stats = useMemo(() => {
     if (!playerId || !state) return null;
@@ -114,22 +116,28 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
     }
   };
 
-  const handleClanBannerChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleClanBannerChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file || !ownClan) return;
     setClanError(null);
+    setPendingBannerFile(file);
+    event.target.value = '';
+  };
+
+  const handleConfirmCroppedBanner = async (bannerDataUrl: string) => {
+    if (!ownClan) return;
+    setClanError(null);
     setSavingClan(true);
     try {
-      const bannerDataUrl = await compressBannerImage(file);
       await updateTeam({
         ...ownClan,
         banner_url: bannerDataUrl,
       });
+      setPendingBannerFile(null);
     } catch (err) {
-      setClanError(err instanceof Error ? err.message : 'No se pudo subir el banner del clan.');
+      setClanError(err instanceof Error ? err.message : 'No se pudo guardar el banner del clan.');
     } finally {
       setSavingClan(false);
-      event.target.value = '';
     }
   };
 
@@ -365,11 +373,14 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
                       Banner del Clan
                     </span>
                     {ownClan.banner_url ? (
-                      <div className="relative rounded-xl overflow-hidden border border-[#262B36]">
+                      <div
+                        style={{ aspectRatio: '900 / 320' }}
+                        className="relative w-full rounded-xl overflow-hidden border border-[#262B36]"
+                      >
                         <img
                           src={ownClan.banner_url}
                           alt={`Banner de ${ownClan.name}`}
-                          className="w-full h-24 object-cover"
+                          className="w-full h-full object-cover"
                         />
                         <div className="absolute top-2 right-2 flex gap-1.5">
                           <label className="px-2.5 py-1 rounded-lg bg-[#0E1014]/85 backdrop-blur-md border border-[#262B36] text-[10px] font-semibold text-[#F4F4F2] cursor-pointer hover:border-[#D4AF37]">
@@ -377,7 +388,7 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
                             <input
                               type="file"
                               accept="image/*"
-                              onChange={(e) => void handleClanBannerChange(e)}
+                              onChange={handleClanBannerChange}
                               disabled={savingClan}
                               className="hidden"
                             />
@@ -404,7 +415,7 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
                         <input
                           type="file"
                           accept="image/*"
-                          onChange={(e) => void handleClanBannerChange(e)}
+                          onChange={handleClanBannerChange}
                           disabled={savingClan}
                           className="hidden"
                         />
@@ -805,6 +816,14 @@ export const PlayerProfileModal: React.FC<PlayerProfileModalProps> = ({
           )}
         </div>
       </div>
+
+      {/* Modal interactivo para encuadrar y hacer zoom al banner del clan */}
+      <BannerCropModal
+        file={pendingBannerFile}
+        clanName={ownClan?.name ?? 'tu Clan'}
+        onCancel={() => setPendingBannerFile(null)}
+        onConfirm={handleConfirmCroppedBanner}
+      />
     </div>
   );
 };
