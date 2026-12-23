@@ -139,17 +139,6 @@
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
 }
 
-/* Aviso de orientación vertical solo en celulares girados en horizontal (no afecta escritorio ni tablets) */
-.mobile-landscape-guard {
-  display: none;
-}
-
-@media screen and (orientation: landscape) and (pointer: coarse) and (max-height: 540px) {
-  .mobile-landscape-guard {
-    display: flex;
-  }
-}
-
 /* Scrollbar minimalista */
 ::-webkit-scrollbar {
   width: 6px;
