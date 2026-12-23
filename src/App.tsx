@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Smartphone } from 'lucide-react';
 import { ProfileGate } from './components/auth/ProfileGate';
 import { ClanProfileModal } from './components/clans/ClanProfileModal';
 import { FeedView } from './components/feed/FeedView';
@@ -103,6 +104,24 @@ const OdiseaWorkspace: React.FC = () => {
 export const App: React.FC = () => (
   <OdiseaProvider>
     <OdiseaWorkspace />
+    {/* Respaldo para iPhone/iOS (que ignora el bloqueo de rotación de PWA) */}
+    <div
+      className="mobile-landscape-guard fixed inset-0 z-[100] bg-[#0E1014] flex-col items-center justify-center gap-4 px-6 text-center"
+      role="alert"
+    >
+      <div className="flex items-center gap-3">
+        <OdiseaEmblem className="w-12 h-12" />
+        <Smartphone className="w-9 h-9 text-[#D4AF37]" />
+      </div>
+      <div>
+        <p className="font-epic text-base font-bold tracking-[0.12em] text-[#F4F4F2]">
+          GIRÁ EL CELULAR A VERTICAL
+        </p>
+        <p className="text-xs text-[#9CA3AF] mt-1 max-w-xs mx-auto">
+          LA ODISEA está diseñada para usarse únicamente en modo vertical.
+        </p>
+      </div>
+    </div>
   </OdiseaProvider>
 );
 
